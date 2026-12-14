@@ -162,13 +162,15 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
         })}
       </div>
 
-      {/* 3. QUICK NAVIGATION HUBS (Groww/Upstox Style Cards) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {/* 3. QUICK NAVIGATION HUBS (Responsive Multi-Device Hub Cards) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {[
-          { id: 'stocks', title: 'Indian Stocks', desc: 'NSE & BSE Equities, Charts, Orders', icon: Layers, color: 'from-cyan-500/20 to-blue-500/10', border: 'hover:border-cyan-400/40' },
-          { id: 'ipo', title: 'Indian IPOs', desc: 'Upcoming, Open & Listed IPOs with ASBA', icon: Rocket, color: 'from-amber-500/20 to-orange-500/10', border: 'hover:border-amber-400/40' },
-          { id: 'mutual-funds', title: 'Mutual Funds', desc: 'Live AMFI NAVs, ELSS, Flexi Cap', icon: PieChart, color: 'from-emerald-500/20 to-teal-500/10', border: 'hover:border-emerald-400/40' },
-          { id: 'sip', title: 'SIP Investment', desc: 'Automated Monthly Wealth Growth', icon: Repeat, color: 'from-purple-500/20 to-indigo-500/10', border: 'hover:border-purple-400/40' },
+          { id: 'stocks', title: 'Indian Stocks', desc: '7,900+ NSE & BSE Equities', icon: Layers, color: 'from-cyan-500/20 to-blue-500/10', border: 'hover:border-cyan-400/40' },
+          { id: 'fno', title: 'F&O Terminal', desc: 'Option Chain, Greeks & Futures', icon: TrendingUp, color: 'from-blue-500/20 to-indigo-500/10', border: 'hover:border-blue-400/40' },
+          { id: 'wallet', title: 'Wallet & Broker', desc: 'Razorpay, Bank & Live Brokers', icon: Wallet, color: 'from-emerald-500/20 to-cyan-500/10', border: 'hover:border-emerald-400/40' },
+          { id: 'ipo', title: 'Indian IPOs', desc: 'Upcoming & Open ASBA Bids', icon: Rocket, color: 'from-amber-500/20 to-orange-500/10', border: 'hover:border-amber-400/40' },
+          { id: 'mutual-funds', title: 'Mutual Funds', desc: 'Live AMFI NAVs & Flexi Cap', icon: PieChart, color: 'from-teal-500/20 to-emerald-500/10', border: 'hover:border-teal-400/40' },
+          { id: 'sip', title: 'SIP Plans', desc: 'Automated Wealth Growth', icon: Repeat, color: 'from-purple-500/20 to-indigo-500/10', border: 'hover:border-purple-400/40' },
         ].map((item) => (
           <div
             key={item.id}

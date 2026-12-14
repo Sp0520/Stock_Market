@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
+import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
 import { HomeDashboardView } from './components/dashboard/HomeDashboardView.jsx';
 import { TradingTerminalView } from './components/dashboard/TradingTerminalView.jsx';
 import { TradeFlowView } from './components/dashboard/TradeFlowView.jsx';
@@ -136,7 +137,7 @@ export function App() {
         currentUser={currentUser}
       />
 
-      <main className="flex-1 p-4 md:p-6 overflow-y-auto space-y-6">
+      <main className="flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
         
         {/* TAB 1: GROWW/UPSTOX STYLE DASHBOARD */}
         {activeTab === 'dashboard' && (
@@ -340,6 +341,8 @@ export function App() {
         )}
 
       </main>
+
+      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
 
       <AuthModal
         isOpen={showAuthModal}

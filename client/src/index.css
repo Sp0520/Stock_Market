@@ -41,6 +41,7 @@
   box-sizing: border-box;
   font-family: 'Inter', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -116,29 +117,29 @@ h1, h2, h3, h4, h5, .brand-font {
   box-shadow: 0 0 20px rgba(0, 212, 255, 0.25);
 }
 
-/* Glass Form Inputs */
-.glass-input {
-  background: #ffffff !important;
-  color: #000000 !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  border-radius: 12px !important;
-  padding: 10px 14px !important;
-  outline: none !important;
-  font-size: 0.9rem !important;
-  font-weight: 500 !important;
-  transition: all 0.2s ease !important;
-}
+/* Glass Form Inputs (dark slate by default; utility classes can override) */
+@layer components {
+  .glass-input {
+    background: rgba(15, 23, 42, 0.85);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 10px 14px;
+    outline: none;
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+  }
 
-.glass-input::placeholder {
-  color: #64748b !important;
-  opacity: 1;
-}
+  .glass-input::placeholder {
+    color: #64748b;
+    opacity: 1;
+  }
 
-.glass-input:focus {
-  border-color: var(--electric-blue) !important;
-  box-shadow: 0 0 15px rgba(0, 212, 255, 0.3) !important;
-  background: #ffffff !important;
-  color: #000000 !important;
+  .glass-input:focus {
+    border-color: var(--electric-blue);
+    box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.16);
+  }
 }
 
 /* Status Badges */
@@ -350,4 +351,18 @@ h1, h2, h3, h4, h5, .brand-font {
     line-height: 1.25 !important;
   }
 }
+
+/* Hide horizontal scrollbar cleanly for ticker strip & mobile pill rows */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 

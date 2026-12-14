@@ -513,7 +513,12 @@ export const FnoView = ({ onOrderExecuted }) => {
               <div className="w-10 h-10 border-4 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin" />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="sm:hidden flex items-center justify-between text-[10px] text-slate-400 font-mono pb-1">
+              <span>← Swipe table for OI & Greeks →</span>
+              <span className="text-cyan-400">Tap B / S to trade</span>
+            </div>
+            <div className="overflow-x-auto no-scrollbar rounded-2xl border border-white/5">
               <table className="w-full text-[11px] font-mono border-collapse">
                 <thead>
                   <tr className="text-slate-400 uppercase text-[9.5px] border-b border-white/10 bg-slate-950/60">
@@ -522,7 +527,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                     <th className="py-2.5 px-2 text-right hidden md:table-cell">IV %</th>
                     {showGreeks && <th className="py-2.5 px-2 text-right">Δ / Θ</th>}
                     <th className="py-2.5 px-2 text-right text-emerald-400">Call LTP</th>
-                    <th className="py-2.5 px-3 text-center bg-slate-900 text-cyan-300 font-black">Strike</th>
+                    <th className="py-2.5 px-3 text-center bg-slate-900 text-cyan-300 font-black min-w-[82px] border-x border-white/10">Strike</th>
                     <th className="py-2.5 px-2 text-left text-rose-400">Put LTP</th>
                     {showGreeks && <th className="py-2.5 px-2 text-left">Δ / Θ</th>}
                     <th className="py-2.5 px-2 text-left hidden md:table-cell">IV %</th>
@@ -567,14 +572,14 @@ export const FnoView = ({ onOrderExecuted }) => {
                           <div className="inline-flex items-center gap-1.5 justify-end">
                             <button
                               onClick={() => openOptionTicket(row, 'CE', 'BUY')}
-                              className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/40 text-[9px] font-bold"
+                              className="px-2 py-1 sm:px-1.5 sm:py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/40 text-[10px] sm:text-[9px] font-bold"
                               title="Buy Call"
                             >
                               B
                             </button>
                             <button
                               onClick={() => openOptionTicket(row, 'CE', 'SELL')}
-                              className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/40 text-[9px] font-bold"
+                              className="px-2 py-1 sm:px-1.5 sm:py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/40 text-[10px] sm:text-[9px] font-bold"
                               title="Sell Call"
                             >
                               S
@@ -589,7 +594,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                         </td>
 
                         {/* STRIKE */}
-                        <td className={`py-2 px-3 text-center font-black ${
+                        <td className={`py-2 px-3 text-center font-black border-x border-white/10 ${
                           row.isAtm ? 'bg-cyan-500/25 text-cyan-200' : 'bg-slate-900/90 text-white'
                         }`}>
                           <div>{row.strike.toLocaleString('en-IN')}</div>
@@ -607,14 +612,14 @@ export const FnoView = ({ onOrderExecuted }) => {
                             </button>
                             <button
                               onClick={() => openOptionTicket(row, 'PE', 'BUY')}
-                              className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/40 text-[9px] font-bold"
+                              className="px-2 py-1 sm:px-1.5 sm:py-0.5 rounded bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/40 text-[10px] sm:text-[9px] font-bold"
                               title="Buy Put"
                             >
                               B
                             </button>
                             <button
                               onClick={() => openOptionTicket(row, 'PE', 'SELL')}
-                              className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/40 text-[9px] font-bold"
+                              className="px-2 py-1 sm:px-1.5 sm:py-0.5 rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/40 text-[10px] sm:text-[9px] font-bold"
                               title="Sell Put"
                             >
                               S
@@ -646,6 +651,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}

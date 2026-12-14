@@ -226,27 +226,37 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
     }
   }, [candles, chartMode, mousePos, isMouseOver]);
 
-  const handleMouseMove = (e) => {
+  const updateHoverAtPoint = (clientX, clientY) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !candles.length) return;
 
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
 
     setMousePos({ x, y });
     setIsMouseOver(true);
 
     const paddingLeft = 15;
     const paddingRight = 65;
-    const plotWidth = rect.width - paddingLeft - paddingRight;
-    const hoverIdx = Math.round(((x - paddingLeft) / plotWidth) * (candles.length - 1));
+    const plotWidth = Math.max(1, rect.width - paddingLeft - paddingRight);
+    const hoverIdx = Math.round(((x - paddingLeft) / plotWidth) * Math.max(1, candles.length - 1));
 
     if (hoverIdx >= 0 && hoverIdx < candles.length) {
       setHoveredCandle(candles[hoverIdx]);
     } else {
       setHoveredCandle(null);
     }
+  };
+
+  const handleMouseMove = (e) => {
+    updateHoverAtPoint(e.clientX, e.clientY);
+  };
+
+  const handleTouchScrub = (e) => {
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    updateHoverAtPoint(touch.clientX, touch.clientY);
   };
 
   const handleMouseLeave = () => {
@@ -260,7 +270,10 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
         ref={canvasRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        className="w-full h-full cursor-crosshair block"
+        onTouchStart={handleTouchScrub}
+        onTouchMove={handleTouchScrub}
+        onTouchEnd={handleMouseLeave}
+        className="w-full h-full cursor-crosshair block touch-none"
       />
     </div>
   );
