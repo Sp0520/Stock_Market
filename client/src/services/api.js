@@ -9,14 +9,22 @@ import {
   DEFAULT_SIPS
 } from '../data/fallbackData.js';
 import NSE_EQUITY_MASTER from '../data/nseEquityMaster.json';
+import BSE_EQUITY_MASTER from '../data/bseEquityMaster.json';
+
+const formatBseMarketCap = (mcCr) => {
+  if (!mcCr || mcCr <= 0) return 'BSE Listed';
+  if (mcCr >= 100000) return `₹${(mcCr / 100000).toFixed(2)} Lakh Cr`;
+  return `₹${mcCr.toLocaleString('en-IN')} Cr`;
+};
 
 const CLIENT_RICH_MAP = new Map(STOCKS_DATABASE.map(s => [s.symbol.toUpperCase(), s]));
 const CLIENT_ALL_STOCKS = (() => {
-  const list = [...STOCKS_DATABASE];
+  const list = STOCKS_DATABASE.map(s => ({ ...s, displaySymbol: s.symbol }));
   for (const item of NSE_EQUITY_MASTER) {
     if (!CLIENT_RICH_MAP.has(item.s)) {
       list.push({
         symbol: item.s,
+        displaySymbol: item.s,
         name: item.n,
         exchange: 'NSE',
         sector: 'NSE Listed Equity',
@@ -32,7 +40,26 @@ const CLIENT_ALL_STOCKS = (() => {
       });
     }
   }
-  list.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  for (const item of BSE_EQUITY_MASTER) {
+    list.push({
+      symbol: `${item.s}.BO`,
+      displaySymbol: item.s,
+      scripCode: item.c,
+      name: item.n,
+      exchange: 'BSE',
+      sector: 'BSE Listed Equity',
+      industry: `BSE Group ${item.g || 'B'}`,
+      series: `GRP ${item.g || 'B'}`,
+      faceValue: `₹${item.fv || '10'}`,
+      price: null,
+      change: 0,
+      changePercent: 0,
+      marketCap: formatBseMarketCap(item.mc),
+      peRatio: '—',
+      isMasterEntry: true
+    });
+  }
+  list.sort((a, b) => (a.displaySymbol || a.symbol).localeCompare(b.displaySymbol || b.symbol) || a.exchange.localeCompare(b.exchange));
   return list;
 })();
 
@@ -174,8 +201,9 @@ export const fetchStocksDirectory = async ({
   const query = (q || '').toLowerCase().trim();
   const upperLetter = (letter || 'ALL').toUpperCase();
   let filtered = CLIENT_ALL_STOCKS.filter((s) => {
+    const disp = s.displaySymbol || s.symbol;
     if (upperLetter !== 'ALL') {
-      const ch = s.symbol.charAt(0).toUpperCase();
+      const ch = disp.charAt(0).toUpperCase();
       if (upperLetter === '0-9') {
         if (ch < '0' || ch > '9') return false;
       } else if (ch !== upperLetter) {
@@ -185,7 +213,9 @@ export const fetchStocksDirectory = async ({
     if (query) {
       const matchesQ =
         s.symbol.toLowerCase().includes(query) ||
+        disp.toLowerCase().includes(query) ||
         s.name.toLowerCase().includes(query) ||
+        (s.scripCode && s.scripCode.toLowerCase().includes(query)) ||
         (s.sector || '').toLowerCase().includes(query);
       if (!matchesQ) return false;
     }
@@ -205,19 +235,21 @@ export const fetchStocksDirectory = async ({
 
   if (query) {
     filtered.sort((a, b) => {
-      const aSym = a.symbol.toLowerCase();
-      const bSym = b.symbol.toLowerCase();
+      const aSym = (a.displaySymbol || a.symbol).toLowerCase();
+      const bSym = (b.displaySymbol || b.symbol).toLowerCase();
       const aScore = aSym === query ? 0 : aSym.startsWith(query) ? 1 : a.name.toLowerCase().startsWith(query) ? 2 : 3;
       const bScore = bSym === query ? 0 : bSym.startsWith(query) ? 1 : b.name.toLowerCase().startsWith(query) ? 2 : 3;
       if (aScore !== bScore) return aScore - bScore;
-      return aSym.localeCompare(bSym);
+      return aSym.localeCompare(bSym) || (a.exchange || '').localeCompare(b.exchange || '');
     });
   } else if (upperLetter === 'ALL' && sector === 'ALL' && performance === 'ALL') {
     filtered.sort((a, b) => {
       const aRich = !a.isMasterEntry ? 0 : 1;
       const bRich = !b.isMasterEntry ? 0 : 1;
       if (aRich !== bRich) return aRich - bRich;
-      return a.symbol.localeCompare(b.symbol);
+      const aDisp = a.displaySymbol || a.symbol;
+      const bDisp = b.displaySymbol || b.symbol;
+      return aDisp.localeCompare(bDisp) || (a.exchange || '').localeCompare(b.exchange || '');
     });
   }
 
@@ -249,22 +281,28 @@ export const searchStocks = async (query = '') => {
 
   const lower = q.toLowerCase();
   if (!lower) return STOCKS_DATABASE.slice(0, 15);
-  const matches = CLIENT_ALL_STOCKS.filter(
-    s => s.symbol.toLowerCase().includes(lower) || s.name.toLowerCase().includes(lower)
-  );
+  const matches = CLIENT_ALL_STOCKS.filter(s => {
+    const disp = (s.displaySymbol || s.symbol).toLowerCase();
+    return (
+      s.symbol.toLowerCase().includes(lower) ||
+      disp.includes(lower) ||
+      s.name.toLowerCase().includes(lower) ||
+      (s.scripCode && s.scripCode.toLowerCase().includes(lower))
+    );
+  });
   matches.sort((a, b) => {
-    const aSym = a.symbol.toLowerCase();
-    const bSym = b.symbol.toLowerCase();
+    const aSym = (a.displaySymbol || a.symbol).toLowerCase();
+    const bSym = (b.displaySymbol || b.symbol).toLowerCase();
     const aScore = aSym === lower ? 0 : aSym.startsWith(lower) ? 1 : a.name.toLowerCase().startsWith(lower) ? 2 : 3;
     const bScore = bSym === lower ? 0 : bSym.startsWith(lower) ? 1 : b.name.toLowerCase().startsWith(lower) ? 2 : 3;
     if (aScore !== bScore) return aScore - bScore;
-    return aSym.localeCompare(bSym);
+    return aSym.localeCompare(bSym) || (a.exchange || '').localeCompare(b.exchange || '');
   });
   return matches.slice(0, 20);
 };
 
 export const fetchStockDetails = async (symbol) => {
-  const cleanSym = symbol ? symbol.toUpperCase().trim().replace('.NS', '').replace('.BO', '') : 'RELIANCE';
+  const cleanSym = symbol ? symbol.toUpperCase().trim().replace(/\.NS$/, '') : 'RELIANCE';
   try {
     const res = await fetch(`${API_BASE_URL}/stocks/${encodeURIComponent(cleanSym)}`);
     const json = await handleResponse(res);
@@ -272,7 +310,9 @@ export const fetchStockDetails = async (symbol) => {
   } catch (err) {
     console.warn(`Backend unavailable for ${symbol}, using fallback stock details:`, err.message);
   }
-  const stockMatch = CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === cleanSym);
+  const stockMatch =
+    CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === cleanSym) ||
+    CLIENT_ALL_STOCKS.find(s => (s.displaySymbol || '').toUpperCase() === cleanSym);
   if (stockMatch) {
     if (!stockMatch.isMasterEntry) return stockMatch;
     const estPrice = 250;

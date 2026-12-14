@@ -131,9 +131,10 @@ export const FinanceHubNavbar = ({
                 combinedResults.map((item) => {
                   const hasPrice = item.price !== null && item.price !== undefined && item.price > 0;
                   const isUp = (item.change || 0) >= 0;
+                  const cleanDisp = item.displaySymbol || item.symbol.replace(/\.BO$/, '');
                   return (
                     <div
-                      key={`${item.type}-${item.symbol}`}
+                      key={`${item.type}-${item.exchange}-${item.symbol}`}
                       onClick={() => {
                         if (item.type === 'STOCK') {
                           onSelectStock(item.symbol);
@@ -150,7 +151,7 @@ export const FinanceHubNavbar = ({
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-white text-xs">{item.symbol}</span>
+                          <span className="font-bold text-white text-xs">{cleanDisp}</span>
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
                             {item.exchange}
                           </span>

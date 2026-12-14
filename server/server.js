@@ -16,18 +16,30 @@ const {
 } = require('./data/stocksData');
 
 const NSE_EQUITY_MASTER = require('./data/nseEquityMaster.json');
+const BSE_EQUITY_MASTER = require('./data/bseEquityMaster.json');
 
 const { calculateTradeCharges } = require('./services/marketEngine');
 const { generateAiInsights } = require('./services/aiEngine');
 
-// Unified A-Z Indian Equity Directory (Rich profiles merged with full NSE master list)
+const formatBseMarketCap = (mcCr) => {
+  if (!mcCr || mcCr <= 0) return 'BSE Listed';
+  if (mcCr >= 100000) return `₹${(mcCr / 100000).toFixed(2)} Lakh Cr`;
+  return `₹${mcCr.toLocaleString('en-IN')} Cr`;
+};
+
+const NSE_SYMBOL_SET = new Set(NSE_EQUITY_MASTER.map(item => item.s));
+const BSE_SYMBOL_SET = new Set(BSE_EQUITY_MASTER.map(item => item.s));
+
+// Unified A-Z Indian Equity Directory (2,661 NSE + 5,287 BSE = 7,948 listings)
 const RICH_STOCKS_MAP = new Map(STOCKS_DATABASE.map(s => [s.symbol.toUpperCase(), s]));
 const ALL_STOCKS_DIRECTORY = (() => {
-  const combined = [...STOCKS_DATABASE];
+  const combined = STOCKS_DATABASE.map(s => ({ ...s, displaySymbol: s.symbol }));
+
   for (const item of NSE_EQUITY_MASTER) {
     if (!RICH_STOCKS_MAP.has(item.s)) {
       combined.push({
         symbol: item.s,
+        displaySymbol: item.s,
         name: item.n,
         exchange: 'NSE',
         sector: 'NSE Listed Equity',
@@ -43,7 +55,28 @@ const ALL_STOCKS_DIRECTORY = (() => {
       });
     }
   }
-  combined.sort((a, b) => a.symbol.localeCompare(b.symbol));
+
+  for (const item of BSE_EQUITY_MASTER) {
+    combined.push({
+      symbol: `${item.s}.BO`,
+      displaySymbol: item.s,
+      scripCode: item.c,
+      name: item.n,
+      exchange: 'BSE',
+      sector: 'BSE Listed Equity',
+      industry: `BSE Group ${item.g || 'B'}`,
+      series: `GRP ${item.g || 'B'}`,
+      faceValue: `₹${item.fv || '10'}`,
+      price: null,
+      change: 0,
+      changePercent: 0,
+      marketCap: formatBseMarketCap(item.mc),
+      peRatio: '—',
+      isMasterEntry: true
+    });
+  }
+
+  combined.sort((a, b) => (a.displaySymbol || a.symbol).localeCompare(b.displaySymbol || b.symbol) || a.exchange.localeCompare(b.exchange));
   return combined;
 })();
 const ALL_STOCKS_MAP = new Map(ALL_STOCKS_DIRECTORY.map(s => [s.symbol.toUpperCase(), s]));
@@ -253,7 +286,11 @@ function cleanTickerSymbol(symbol) {
   if (!ticker.includes('.')) {
     const usTickers = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META', 'NVDA', 'NFLX', 'AMD', 'INTC'];
     if (!usTickers.includes(ticker)) {
-      ticker = ticker + '.NS';
+      if (!RICH_STOCKS_MAP.has(ticker) && !NSE_SYMBOL_SET.has(ticker) && BSE_SYMBOL_SET.has(ticker)) {
+        ticker = ticker + '.BO';
+      } else {
+        ticker = ticker + '.NS';
+      }
     }
   }
   return ticker;
@@ -666,7 +703,7 @@ const mergeStockWithCache = (stock) => {
   };
 };
 
-// Full A-Z paginated directory across all NSE-listed companies
+// Full A-Z paginated directory across all NSE + BSE listed companies
 app.get('/api/stocks/directory', async (req, res) => {
   const letter = (req.query.letter || 'ALL').toUpperCase().trim();
   const query = (req.query.q || '').toLowerCase().trim();
@@ -685,11 +722,14 @@ app.get('/api/stocks/directory', async (req, res) => {
   };
 
   let list = ALL_STOCKS_DIRECTORY.map(mergeStockWithCache).filter((s) => {
-    if (!matchesLetter(s.symbol)) return false;
+    const disp = s.displaySymbol || s.symbol;
+    if (!matchesLetter(disp)) return false;
     if (query) {
       const matchesQ =
         s.symbol.toLowerCase().includes(query) ||
+        disp.toLowerCase().includes(query) ||
         s.name.toLowerCase().includes(query) ||
+        (s.scripCode && s.scripCode.toLowerCase().includes(query)) ||
         (s.sector || '').toLowerCase().includes(query);
       if (!matchesQ) return false;
     }
@@ -713,20 +753,21 @@ app.get('/api/stocks/directory', async (req, res) => {
   // Sort exact/prefix query matches first when searching, otherwise keep curated stocks first on ALL or A-Z alphabetical
   if (query) {
     list.sort((a, b) => {
-      const aSym = a.symbol.toLowerCase();
-      const bSym = b.symbol.toLowerCase();
+      const aSym = (a.displaySymbol || a.symbol).toLowerCase();
+      const bSym = (b.displaySymbol || b.symbol).toLowerCase();
       const aScore = aSym === query ? 0 : aSym.startsWith(query) ? 1 : a.name.toLowerCase().startsWith(query) ? 2 : 3;
       const bScore = bSym === query ? 0 : bSym.startsWith(query) ? 1 : b.name.toLowerCase().startsWith(query) ? 2 : 3;
       if (aScore !== bScore) return aScore - bScore;
-      return aSym.localeCompare(bSym);
+      return aSym.localeCompare(bSym) || (a.exchange || '').localeCompare(b.exchange || '');
     });
   } else if (letter === 'ALL' && sector === 'ALL' && performance === 'ALL') {
-    // Show featured stocks with rich data first, then full A-Z alphabetical
     list.sort((a, b) => {
       const aRich = !a.isMasterEntry ? 0 : 1;
       const bRich = !b.isMasterEntry ? 0 : 1;
       if (aRich !== bRich) return aRich - bRich;
-      return a.symbol.localeCompare(b.symbol);
+      const aDisp = a.displaySymbol || a.symbol;
+      const bDisp = b.displaySymbol || b.symbol;
+      return aDisp.localeCompare(bDisp) || (a.exchange || '').localeCompare(b.exchange || '');
     });
   }
 
@@ -763,21 +804,26 @@ app.get('/api/stocks/search', async (req, res) => {
     return res.json({ success: true, data: STOCKS_DATABASE.slice(0, 15).map(mergeStockWithCache) });
   }
   
-  // Search across ALL 2,600+ A-Z NSE stocks + rich local database
-  const filtered = ALL_STOCKS_DIRECTORY.filter(stock => 
-    stock.symbol.toLowerCase().includes(query) || 
-    stock.name.toLowerCase().includes(query) ||
-    (stock.sector || '').toLowerCase().includes(query)
-  );
+  // Search across ALL 7,900+ A-Z NSE + BSE stocks
+  const filtered = ALL_STOCKS_DIRECTORY.filter(stock => {
+    const disp = (stock.displaySymbol || stock.symbol).toLowerCase();
+    return (
+      stock.symbol.toLowerCase().includes(query) ||
+      disp.includes(query) ||
+      stock.name.toLowerCase().includes(query) ||
+      (stock.scripCode && stock.scripCode.toLowerCase().includes(query)) ||
+      (stock.sector || '').toLowerCase().includes(query)
+    );
+  });
 
-  // Rank exact symbol match -> symbol prefix -> name prefix -> substring
+  // Rank exact symbol match -> symbol prefix -> name prefix -> substring (NSE before BSE on ties)
   filtered.sort((a, b) => {
-    const aSym = a.symbol.toLowerCase();
-    const bSym = b.symbol.toLowerCase();
+    const aSym = (a.displaySymbol || a.symbol).toLowerCase();
+    const bSym = (b.displaySymbol || b.symbol).toLowerCase();
     const aScore = aSym === query ? 0 : aSym.startsWith(query) ? 1 : a.name.toLowerCase().startsWith(query) ? 2 : 3;
     const bScore = bSym === query ? 0 : bSym.startsWith(query) ? 1 : b.name.toLowerCase().startsWith(query) ? 2 : 3;
     if (aScore !== bScore) return aScore - bScore;
-    return aSym.localeCompare(bSym);
+    return aSym.localeCompare(bSym) || (a.exchange || '').localeCompare(b.exchange || '');
   });
 
   const topMatches = filtered.slice(0, 20);
@@ -803,9 +849,10 @@ app.get('/api/stocks/search', async (req, res) => {
           .filter(q => q.symbol && (q.symbol.endsWith('.NS') || q.symbol.endsWith('.BO') || q.quoteType === 'EQUITY'))
           .slice(0, 8)
           .map(q => ({
-            symbol: q.symbol.replace('.NS', '').replace('.BO', ''),
+            symbol: q.symbol.endsWith('.BO') ? q.symbol : q.symbol.replace('.NS', ''),
+            displaySymbol: q.symbol.replace('.NS', '').replace('.BO', ''),
             name: q.shortname || q.longname || q.symbol,
-            exchange: q.exchange === 'BSE' ? 'BSE' : 'NSE',
+            exchange: q.symbol.endsWith('.BO') || q.exchange === 'BSE' ? 'BSE' : 'NSE',
             sector: 'Equity / Stock',
             price: null,
             change: 0,
@@ -842,7 +889,7 @@ app.get('/api/stocks/quote', async (req, res) => {
   const livePrice = await fetchYahooPrice(symbol);
   
   // Find fundamental card profile matching the symbol
-  const localProfile = ALL_STOCKS_MAP.get(symbol);
+  const localProfile = ALL_STOCKS_MAP.get(symbol) || (!symbol.includes('.') ? ALL_STOCKS_MAP.get(`${symbol}.BO`) : null);
   
   if (!livePrice && !localProfile) {
     return res.status(404).json({ success: false, message: "Stock not found" });
@@ -870,9 +917,11 @@ app.get('/api/stocks/:symbol', async (req, res) => {
   // Try fetching live price
   const livePrice = await fetchYahooPrice(symbol);
   
-  // Find profile matching the symbol (rich local equity, NSE A-Z master, or market index)
+  // Find profile matching the symbol (rich local equity, NSE/BSE master, or market index)
   const richProfile = STOCKS_DATABASE.find(s => s.symbol === symbol);
-  const masterProfile = !richProfile ? ALL_STOCKS_MAP.get(symbol) : null;
+  const masterProfile = !richProfile
+    ? (ALL_STOCKS_MAP.get(symbol) || (!symbol.includes('.') ? ALL_STOCKS_MAP.get(`${symbol}.BO`) : null))
+    : null;
   const localIndex = !richProfile && !masterProfile ? findMarketIndex(symbol) : null;
   const isIndex = Boolean(localIndex || INDEX_TICKER_MAP[symbol] || symbol.startsWith('^') || symbol.includes('='));
   const baseSource = richProfile || masterProfile || localIndex;
@@ -884,6 +933,7 @@ app.get('/api/stocks/:symbol', async (req, res) => {
   const refPrice = livePrice ? livePrice.price : (baseSource && baseSource.price ? baseSource.price : 100);
   const indexDefaults = {
     symbol: baseSource ? baseSource.symbol : symbol,
+    displaySymbol: baseSource ? (baseSource.displaySymbol || baseSource.symbol) : symbol,
     name: baseSource ? baseSource.name : symbol,
     sector: symbol === 'USD/INR' ? "Currency Pair" : "Market Index",
     industry: symbol === 'USD/INR' ? "Forex / Spot Rate" : "Benchmark & Market Indicator",
@@ -901,12 +951,14 @@ app.get('/api/stocks/:symbol', async (req, res) => {
     isIndex: true
   };
 
+  const isBse = (masterProfile && masterProfile.exchange === 'BSE') || symbol.endsWith('.BO');
   const equityDefaults = {
     symbol,
-    name: masterProfile ? masterProfile.name : `${symbol} Ltd`,
-    sector: masterProfile ? masterProfile.sector : "NSE Listed Equity",
+    displaySymbol: masterProfile ? (masterProfile.displaySymbol || symbol.replace(/\.BO$/, '')) : symbol.replace(/\.BO$/, ''),
+    name: masterProfile ? masterProfile.name : `${symbol.replace(/\.BO$/, '')} Ltd`,
+    sector: masterProfile ? masterProfile.sector : (isBse ? "BSE Listed Equity" : "NSE Listed Equity"),
     industry: masterProfile ? masterProfile.industry : "Mainboard Equity",
-    marketCap: masterProfile ? masterProfile.marketCap : "NSE Listed",
+    marketCap: masterProfile ? masterProfile.marketCap : (isBse ? "BSE Listed" : "NSE Listed"),
     peRatio: "—",
     pbRatio: "—",
     eps: "—",
@@ -938,7 +990,7 @@ app.get('/api/stocks/:symbol', async (req, res) => {
     high: livePrice ? livePrice.high : (baseSource && baseSource.high ? baseSource.high : refPrice),
     low: livePrice ? livePrice.low : (baseSource && baseSource.low ? baseSource.low : refPrice),
     volume: livePrice ? livePrice.volume.toLocaleString('en-IN') : (richProfile ? richProfile.volume : "—"),
-    exchange: localIndex ? localIndex.exchange : (livePrice ? livePrice.exchange : (baseSource ? (baseSource.exchange || 'NSE') : 'NSE'))
+    exchange: localIndex ? localIndex.exchange : (baseSource && baseSource.exchange ? baseSource.exchange : (isBse ? 'BSE' : (livePrice ? livePrice.exchange : 'NSE')))
   };
 
   res.json({ success: true, data: finalProfile });

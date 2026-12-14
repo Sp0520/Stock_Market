@@ -715,9 +715,10 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                 const isActive = selectedSymbol === stock.symbol;
                 const hasPrice = stock.price !== null && stock.price !== undefined && stock.price > 0;
                 const isUp = (stock.change || 0) >= 0;
+                const cleanDisp = stock.displaySymbol || stock.symbol.replace(/\.BO$/, '');
                 return (
                   <div
-                    key={stock.symbol}
+                    key={`${stock.exchange || 'NSE'}-${stock.symbol}`}
                     onClick={() => setSelectedSymbol(stock.symbol)}
                     className={`p-3 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
                       isActive
@@ -726,7 +727,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-white text-xs">{stock.symbol}</span>
+                      <span className="font-extrabold text-white text-xs">{cleanDisp}</span>
                       <span className="badge-exchange text-[9px]">{stock.exchange || 'NSE'}</span>
                     </div>
                     <p className="text-[10px] text-slate-400 truncate font-medium">{stock.name}</p>
@@ -782,12 +783,12 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-4 bg-slate-950/20">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white font-black text-sm shadow-md shadow-cyan-500/15">
-                    {selectedSymbol.substring(0, 2)}
+                    {(stockDetails.displaySymbol || selectedSymbol).substring(0, 2)}
                   </div>
                   <div>
                     <h2 className="text-base font-extrabold text-white leading-none">{stockDetails.name}</h2>
                     <span className="text-[9.5px] text-slate-400 font-mono font-bold uppercase tracking-wider block mt-1.5">
-                      {stockDetails.exchange}: {selectedSymbol} • {stockDetails.isIndex ? (selectedSymbol === 'USD/INR' ? 'Currency' : 'Index') : 'Equity'}
+                      {stockDetails.exchange}: {stockDetails.displaySymbol || selectedSymbol.replace(/\.BO$/, '')} • {stockDetails.isIndex ? (selectedSymbol === 'USD/INR' ? 'Currency' : 'Index') : 'Equity'}
                     </span>
                   </div>
                 </div>

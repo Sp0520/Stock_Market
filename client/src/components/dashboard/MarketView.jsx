@@ -5,7 +5,7 @@ import { formatINR } from '../../utils/formatters.js';
 import { Search, Eye, EyeOff, Activity, SlidersHorizontal, ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 const ALPHABET_FILTERS = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity'];
+const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity', 'BSE Listed Equity'];
 
 export const MarketView = ({ onSelectStock }) => {
   const [stocks, setStocks] = useState([]);
@@ -309,9 +309,11 @@ export const MarketView = ({ onSelectStock }) => {
               const range = high - low;
               const currentPositionPercent = hasPrice && range > 0 ? Math.min(100, Math.max(0, ((stock.price - low) / range) * 100)) : 50;
 
+              const cleanDisp = stock.displaySymbol || stock.symbol.replace(/\.BO$/, '');
+
               return (
                 <Card3D
-                  key={stock.symbol}
+                  key={`${stock.exchange || 'NSE'}-${stock.symbol}`}
                   onClick={() => onSelectStock(stock.symbol)}
                   className={`p-5 rounded-3xl border transition-all cursor-pointer flex flex-col justify-between ${
                     isUp 
@@ -323,7 +325,7 @@ export const MarketView = ({ onSelectStock }) => {
                     <div className="flex justify-between items-start">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-black text-white text-sm tracking-tight">{stock.symbol}</span>
+                          <span className="font-black text-white text-sm tracking-tight">{cleanDisp}</span>
                           <span className="badge-exchange text-[9px]">{stock.exchange || 'NSE'}</span>
                         </div>
                         <p className="text-[10px] text-slate-400 font-semibold truncate max-w-[200px] mt-0.5">{stock.name}</p>
