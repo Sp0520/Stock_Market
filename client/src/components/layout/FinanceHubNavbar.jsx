@@ -68,6 +68,7 @@ export const FinanceHubNavbar = ({
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'markets', label: 'Markets' },
     { id: 'stocks', label: 'Stocks' },
+    { id: 'fno', label: 'F&O' },
     { id: 'ipo', label: 'IPO' },
     { id: 'mutual-funds', label: 'Mutual Funds' },
     { id: 'sip', label: 'SIP' },

@@ -4,6 +4,7 @@ import { HomeDashboardView } from './components/dashboard/HomeDashboardView.jsx'
 import { TradingTerminalView } from './components/dashboard/TradingTerminalView.jsx';
 import { TradeFlowView } from './components/dashboard/TradeFlowView.jsx';
 import { MarketView } from './components/dashboard/MarketView.jsx';
+import { FnoView } from './components/fno/FnoView.jsx';
 import { IpoView } from './components/ipo/IpoView.jsx';
 import { MutualFundsView } from './components/mutualfunds/MutualFundsView.jsx';
 import { SipView } from './components/sip/SipView.jsx';
@@ -207,7 +208,12 @@ export function App() {
           </div>
         )}
 
-        {/* TAB 4: INDIAN IPO HUB */}
+        {/* TAB 4: FUTURES & OPTIONS (F&O) */}
+        {activeTab === 'fno' && (
+          <FnoView onOrderExecuted={handleOrderExecuted} />
+        )}
+
+        {/* TAB 5: INDIAN IPO HUB */}
         {activeTab === 'ipo' && (
           <IpoView />
         )}

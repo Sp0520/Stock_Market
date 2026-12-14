@@ -10,6 +10,12 @@ import {
 } from '../data/fallbackData.js';
 import NSE_EQUITY_MASTER from '../data/nseEquityMaster.json';
 import BSE_EQUITY_MASTER from '../data/bseEquityMaster.json';
+import {
+  FNO_UNDERLYINGS,
+  buildFallbackOptionChain,
+  calculateFallbackFnoCharges,
+  getFallbackSpot
+} from '../utils/fnoFallback.js';
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -1057,4 +1063,235 @@ export const createAnnouncement = async (annData) => {
   } catch (err) {
     return { success: true, message: "Announcement published (Local)", announcement: annData };
   }
+};
+
+// === FUTURES & OPTIONS (F&O) ===
+export const fetchFnoUnderlyings = async () => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/fno/underlyings`);
+    const json = await handleResponse(res);
+    if (json && Array.isArray(json.data) && json.data.length > 0) return json.data;
+  } catch (err) {
+    console.warn('Backend unavailable for F&O underlyings, using local fallback.');
+  }
+  return FNO_UNDERLYINGS.map(u => ({
+    ...u,
+    spotPrice: getFallbackSpot(u.symbol),
+    change: 0,
+    changePercent: 0
+  }));
+};
+
+export const fetchFnoChain = async (symbol = 'NIFTY 50', expiry = '') => {
+  try {
+    const params = new URLSearchParams({ symbol, expiry });
+    const res = await fetch(`${API_BASE_URL}/fno/chain?${params.toString()}`);
+    const json = await handleResponse(res);
+    if (json && json.data) return json.data;
+  } catch (err) {
+    console.warn(`Backend unavailable for F&O chain ${symbol}, using Black-Scholes fallback.`);
+  }
+  return buildFallbackOptionChain(symbol, expiry);
+};
+
+export const estimateFnoOrder = async (payload) => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/fno/estimate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const json = await handleResponse(res);
+    if (json && json.data) return json.data;
+  } catch (err) {
+    // fallback calculation
+  }
+  return calculateFallbackFnoCharges(payload);
+};
+
+export const fetchFnoPositions = async () => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fno/positions`, {
+        headers: getHeaders()
+      });
+      const json = await handleResponse(res);
+      if (json && json.success) return json;
+    } catch (err) {
+      console.warn('Backend unavailable for F&O positions, checking local sandbox.');
+    }
+  }
+
+  const stored = JSON.parse(localStorage.getItem('guestFnoState') || '{"positions":[],"orders":[],"availableBalance":125000}');
+  const updatedPositions = (stored.positions || []).map(pos => {
+    const chain = buildFallbackOptionChain(pos.underlying, pos.expiry);
+    let currentLtp = pos.avgPrice;
+    if (pos.instrumentType === 'FUT') {
+      const fut = chain.futures.find(f => f.expiry === pos.expiry) || chain.futures[0];
+      if (fut) currentLtp = fut.price;
+    } else {
+      const row = chain.chain.find(r => r.strike === pos.strike);
+      if (row) currentLtp = pos.optionType === 'CE' ? row.ce.ltp : row.pe.ltp;
+    }
+    const qty = pos.lots * pos.lotSize;
+    const pnl = pos.side === 'BUY' ? (currentLtp - pos.avgPrice) * qty : (pos.avgPrice - currentLtp) * qty;
+    return { ...pos, currentLtp: parseFloat(currentLtp.toFixed(2)), pnl: parseFloat(pnl.toFixed(2)) };
+  });
+
+  return {
+    success: true,
+    availableBalance: stored.availableBalance ?? 125000,
+    positions: updatedPositions,
+    orders: stored.orders || []
+  };
+};
+
+export const placeFnoOrder = async (payload) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fno/order`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      // Only fall back to local simulation if network/server unreachable, not validation errors
+      if (err.message && (err.message.includes('Insufficient') || err.message.includes('Missing'))) {
+        throw err;
+      }
+      console.warn('Backend unavailable for F&O order, simulating locally:', err.message);
+    }
+  }
+
+  // Local / Guest sandbox F&O execution
+  const stored = JSON.parse(localStorage.getItem('guestFnoState') || '{"positions":[],"orders":[],"availableBalance":125000}');
+  const {
+    underlying,
+    instrumentType = 'OPT',
+    optionType = 'CE',
+    strike = 0,
+    expiry,
+    side = 'BUY',
+    lots = 1,
+    lotSize = 75,
+    price
+  } = payload;
+
+  const numLots = Math.max(1, parseInt(lots, 10));
+  const numLotSize = Math.max(1, parseInt(lotSize, 10));
+  const execPrice = Math.max(0.05, parseFloat(price));
+  const upperUnderlying = underlying.toUpperCase().trim();
+  const numStrike = instrumentType === 'FUT' ? 0 : parseFloat(strike);
+  const contractKey = instrumentType === 'FUT'
+    ? `${upperUnderlying}|FUT|${expiry}`
+    : `${upperUnderlying}|${optionType}|${numStrike}|${expiry}`;
+  const contractLabel = instrumentType === 'FUT'
+    ? `${upperUnderlying} FUT (${expiry})`
+    : `${upperUnderlying} ${numStrike} ${optionType} (${expiry})`;
+
+  const charges = calculateFallbackFnoCharges({ instrumentType, side, lots: numLots, lotSize: numLotSize, price: execPrice });
+  const oppositeSide = side === 'BUY' ? 'SELL' : 'BUY';
+  const oppIdx = stored.positions.findIndex(p => p.contractKey === contractKey && p.side === oppositeSide);
+
+  if (oppIdx >= 0) {
+    const existing = stored.positions[oppIdx];
+    const closeLots = Math.min(existing.lots, numLots);
+    const closedQty = closeLots * numLotSize;
+    const realizedPnl = existing.side === 'BUY'
+      ? (execPrice - existing.avgPrice) * closedQty
+      : (existing.avgPrice - execPrice) * closedQty;
+    const releasedMargin = (existing.marginBlocked / existing.lots) * closeLots;
+    stored.availableBalance = parseFloat((stored.availableBalance + releasedMargin + realizedPnl - charges.totalCharges).toFixed(2));
+    existing.lots -= closeLots;
+    existing.marginBlocked = parseFloat((existing.marginBlocked - releasedMargin).toFixed(2));
+    if (existing.lots <= 0) stored.positions.splice(oppIdx, 1);
+
+    const orderRecord = {
+      id: `FNO_${Date.now()}`,
+      time: new Date().toISOString(),
+      contractLabel,
+      underlying: upperUnderlying,
+      instrumentType,
+      optionType: instrumentType === 'OPT' ? optionType : 'FUT',
+      strike: numStrike,
+      expiry,
+      side,
+      lots: closeLots,
+      lotSize: numLotSize,
+      qty: closedQty,
+      price: execPrice,
+      charges: charges.totalCharges,
+      realizedPnl: parseFloat(realizedPnl.toFixed(2)),
+      status: 'EXECUTED'
+    };
+    stored.orders.unshift(orderRecord);
+    localStorage.setItem('guestFnoState', JSON.stringify(stored));
+    return {
+      success: true,
+      message: `Squared off ${closeLots} lot(s) of ${contractLabel}. Realized P&L: ₹${realizedPnl.toFixed(2)}`,
+      updatedBalance: stored.availableBalance,
+      order: orderRecord
+    };
+  }
+
+  if (stored.availableBalance < charges.estimatedTotal) {
+    throw new Error(`Insufficient sandbox margin! Required ₹${charges.estimatedTotal.toLocaleString('en-IN')}, available ₹${stored.availableBalance.toLocaleString('en-IN')}.`);
+  }
+
+  stored.availableBalance = parseFloat((stored.availableBalance - charges.estimatedTotal).toFixed(2));
+  const same = stored.positions.find(p => p.contractKey === contractKey && p.side === side);
+  if (same) {
+    const oldQty = same.lots * same.lotSize;
+    const addQty = numLots * numLotSize;
+    same.avgPrice = parseFloat((((same.avgPrice * oldQty) + (execPrice * addQty)) / (oldQty + addQty)).toFixed(2));
+    same.lots += numLots;
+    same.marginBlocked = parseFloat((same.marginBlocked + charges.marginRequired).toFixed(2));
+  } else {
+    stored.positions.push({
+      id: `POS_${Date.now()}`,
+      contractKey,
+      contractLabel,
+      underlying: upperUnderlying,
+      instrumentType,
+      optionType: instrumentType === 'OPT' ? optionType : 'FUT',
+      strike: numStrike,
+      expiry,
+      side,
+      lots: numLots,
+      lotSize: numLotSize,
+      avgPrice: execPrice,
+      marginBlocked: charges.marginRequired,
+      openedAt: new Date().toISOString()
+    });
+  }
+
+  const orderRecord = {
+    id: `FNO_${Date.now()}`,
+    time: new Date().toISOString(),
+    contractLabel,
+    underlying: upperUnderlying,
+    instrumentType,
+    optionType: instrumentType === 'OPT' ? optionType : 'FUT',
+    strike: numStrike,
+    expiry,
+    side,
+    lots: numLots,
+    lotSize: numLotSize,
+    qty: charges.qty,
+    price: execPrice,
+    charges: charges.totalCharges,
+    status: 'EXECUTED'
+  };
+  stored.orders.unshift(orderRecord);
+  localStorage.setItem('guestFnoState', JSON.stringify(stored));
+
+  return {
+    success: true,
+    message: `Sandbox F&O Order Executed: ${side} ${numLots} Lot (${charges.qty} Qty) of ${contractLabel} @ ₹${execPrice}`,
+    updatedBalance: stored.availableBalance,
+    order: orderRecord
+  };
 };
