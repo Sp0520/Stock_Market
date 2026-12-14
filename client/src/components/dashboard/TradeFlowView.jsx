@@ -20,10 +20,16 @@ import { Donut3DChart } from './Donut3DChart.jsx';
 import { MarketHeatmap3D } from './MarketHeatmap3D.jsx';
 import { fetchPortfolio, fetchStockDetails, fetchStockChart, placeOrder } from '../../services/api.js';
 
-export const TradeFlowView = ({ onOrderExecuted }) => {
+export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
   const [activeSideTab, setActiveSideTab] = useState('Portfolio Overview');
-  const [selectedStock, setSelectedStock] = useState('RELIANCE');
+  const [selectedStock, setSelectedStock] = useState(propSelectedSymbol || 'RELIANCE');
   const [timeframe, setTimeframe] = useState('1M');
+
+  useEffect(() => {
+    if (propSelectedSymbol) {
+      setSelectedStock(propSelectedSymbol);
+    }
+  }, [propSelectedSymbol]);
   
   // Data States
   const [portfolio, setPortfolio] = useState(null);

@@ -139,7 +139,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <div 
               key={idx.symbol}
               className="glass-card p-4 rounded-2xl border border-white/10 hover:border-cyan-500/30 transition-all cursor-pointer group"
-              onClick={() => setActiveTab('markets')}
+              onClick={() => onSelectStock ? onSelectStock(idx.symbol) : setActiveTab('markets')}
             >
               <div className="flex items-center justify-between">
                 <div>

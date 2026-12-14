@@ -1030,7 +1030,7 @@ const MARKET_INDICES = [
     status: "positive"
   },
   {
-    symbol: "BANK NIFTY",
+    symbol: "NIFTY BANK",
     name: "NIFTY Bank Index",
     exchange: "NSE",
     price: 51840.15,
@@ -1039,6 +1039,28 @@ const MARKET_INDICES = [
     high: 51990.00,
     low: 51420.00,
     status: "positive"
+  },
+  {
+    symbol: "USD/INR",
+    name: "US Dollar / Indian Rupee",
+    exchange: "NSE",
+    price: 84.52,
+    change: -0.06,
+    changePercent: -0.07,
+    high: 84.60,
+    low: 84.45,
+    status: "negative"
+  },
+  {
+    symbol: "India VIX",
+    name: "India Volatility Index",
+    exchange: "NSE",
+    price: 14.25,
+    change: -0.32,
+    changePercent: -2.20,
+    high: 14.68,
+    low: 14.05,
+    status: "negative"
   },
   {
     symbol: "FINNIFTY",

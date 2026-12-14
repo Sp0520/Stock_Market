@@ -199,7 +199,10 @@ export function App() {
                 onOrderExecuted={handleOrderExecuted} 
               />
             ) : (
-              <TradeFlowView onOrderExecuted={handleOrderExecuted} />
+              <TradeFlowView 
+                selectedSymbol={selectedStockTicker}
+                onOrderExecuted={handleOrderExecuted} 
+              />
             )}
           </div>
         )}

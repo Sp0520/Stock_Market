@@ -15,8 +15,38 @@ const {
   CORPORATE_ACTIONS
 } = require('./data/stocksData');
 
+const NSE_EQUITY_MASTER = require('./data/nseEquityMaster.json');
+
 const { calculateTradeCharges } = require('./services/marketEngine');
 const { generateAiInsights } = require('./services/aiEngine');
+
+// Unified A-Z Indian Equity Directory (Rich profiles merged with full NSE master list)
+const RICH_STOCKS_MAP = new Map(STOCKS_DATABASE.map(s => [s.symbol.toUpperCase(), s]));
+const ALL_STOCKS_DIRECTORY = (() => {
+  const combined = [...STOCKS_DATABASE];
+  for (const item of NSE_EQUITY_MASTER) {
+    if (!RICH_STOCKS_MAP.has(item.s)) {
+      combined.push({
+        symbol: item.s,
+        name: item.n,
+        exchange: 'NSE',
+        sector: 'NSE Listed Equity',
+        industry: item.ser === 'BE' ? 'Trade-to-Trade (BE)' : 'Mainboard Equity',
+        series: item.ser || 'EQ',
+        faceValue: `₹${item.fv || '10'}`,
+        price: null,
+        change: 0,
+        changePercent: 0,
+        marketCap: 'NSE Listed',
+        peRatio: '—',
+        isMasterEntry: true
+      });
+    }
+  }
+  combined.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  return combined;
+})();
+const ALL_STOCKS_MAP = new Map(ALL_STOCKS_DIRECTORY.map(s => [s.symbol.toUpperCase(), s]));
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -179,10 +209,44 @@ const optionalAuthenticateToken = (req, res, next) => {
   });
 };
 
+const INDEX_TICKER_MAP = {
+  "NIFTY 50": "^NSEI",
+  "SENSEX": "^BSESN",
+  "NIFTY BANK": "^NSEBANK",
+  "BANK NIFTY": "^NSEBANK",
+  "USD/INR": "USDINR=X",
+  "NIFTY IT": "^CNXIT",
+  "INDIA VIX": "^INDIAVIX",
+  "FINNIFTY": "^CNXFIN",
+  "NIFTY MIDCAP": "^NSEMDCP50",
+  "NIFTY NEXT 50": "^NSMIDCP",
+  "NIFTY PHARMA": "^CNXPHARMA",
+  "NIFTY FMCG": "^CNXFMCG",
+  "NIFTY METAL": "^CNXMETAL",
+  "NIFTY REALTY": "^CNXREALTY",
+  "NIFTY PSE": "^CNXPSE",
+  "NIFTY INFRA": "^CNXINFRA"
+};
+
+function findMarketIndex(symbol) {
+  const upper = (symbol || '').toUpperCase().trim();
+  return MARKET_INDICES.find(m =>
+    m.symbol.toUpperCase() === upper ||
+    (upper === 'BANK NIFTY' && m.symbol.toUpperCase() === 'NIFTY BANK') ||
+    (upper === 'NIFTY BANK' && m.symbol.toUpperCase() === 'BANK NIFTY')
+  );
+}
+
 // Helper: Clean ticker symbol
 function cleanTickerSymbol(symbol) {
-  let ticker = symbol.toUpperCase().trim();
+  let ticker = (symbol || '').toUpperCase().trim();
   if (!ticker) return '';
+  if (INDEX_TICKER_MAP[ticker]) {
+    return INDEX_TICKER_MAP[ticker];
+  }
+  if (ticker.startsWith('^') || ticker.includes('=')) {
+    return ticker;
+  }
   if (ticker.endsWith('.BSE')) {
     ticker = ticker.replace('.BSE', '.BO');
   }
@@ -204,6 +268,7 @@ async function fetchYahooPrice(ticker) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleaned)}?range=1d&interval=1m`;
   try {
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(3500),
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/100.0.0.0 Safari/537.36'
       }
@@ -542,13 +607,15 @@ app.get('/api/indices', async (req, res) => {
       });
     } else {
       // simulated fallback
-      const local = MARKET_INDICES.find(m => m.symbol === idx.label);
+      const local = findMarketIndex(idx.label);
       results.push({
         symbol: idx.label,
-        exchange: idx.label === "SENSEX" ? "BSE" : "NSE",
+        exchange: local ? local.exchange : (idx.label === "SENSEX" ? "BSE" : "NSE"),
         price: local ? local.price : 18000.00,
         change: local ? local.change : 100.00,
         changePercent: local ? local.changePercent : 0.55,
+        high: local ? local.high : 18100.00,
+        low: local ? local.low : 17900.00,
         status: local ? local.status : "positive",
         marketStatus: status.statusText
       });
@@ -583,55 +650,178 @@ app.get('/api/stocks', async (req, res) => {
   res.json({ success: true, data: stocks });
 });
 
-app.get('/api/stocks/search', async (req, res) => {
-  const query = (req.query.q || '').toLowerCase();
-  
-  // First search in our local cache list
-  const filtered = STOCKS_DATABASE.filter(stock => 
-    stock.symbol.toLowerCase().includes(query) || 
-    stock.name.toLowerCase().includes(query) ||
-    stock.sector.toLowerCase().includes(query)
-  );
+const mergeStockWithCache = (stock) => {
+  const cached = livePricesCache[stock.symbol];
+  if (!cached) return stock;
+  return {
+    ...stock,
+    price: cached.price,
+    change: cached.change,
+    changePercent: cached.changePercent,
+    high: cached.high,
+    low: cached.low,
+    open: cached.open,
+    prevClose: cached.prevClose,
+    volume: cached.volume
+  };
+};
 
-  const finalData = filtered.map(localStock => {
-    const cached = livePricesCache[localStock.symbol];
-    return cached ? {
-      ...localStock,
-      price: cached.price,
-      change: cached.change,
-      changePercent: cached.changePercent
-    } : localStock;
+// Full A-Z paginated directory across all NSE-listed companies
+app.get('/api/stocks/directory', async (req, res) => {
+  const letter = (req.query.letter || 'ALL').toUpperCase().trim();
+  const query = (req.query.q || '').toLowerCase().trim();
+  const exchange = (req.query.exchange || 'ALL').toUpperCase().trim();
+  const sector = (req.query.sector || 'ALL').trim();
+  const performance = (req.query.performance || 'ALL').toUpperCase().trim();
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(60, Math.max(1, parseInt(req.query.limit, 10) || 24));
+  const shouldEnrich = req.query.enrich !== '0';
+
+  const matchesLetter = (sym) => {
+    if (letter === 'ALL') return true;
+    const ch = (sym || '').charAt(0).toUpperCase();
+    if (letter === '0-9') return ch >= '0' && ch <= '9';
+    return ch === letter;
+  };
+
+  let list = ALL_STOCKS_DIRECTORY.map(mergeStockWithCache).filter((s) => {
+    if (!matchesLetter(s.symbol)) return false;
+    if (query) {
+      const matchesQ =
+        s.symbol.toLowerCase().includes(query) ||
+        s.name.toLowerCase().includes(query) ||
+        (s.sector || '').toLowerCase().includes(query);
+      if (!matchesQ) return false;
+    }
+    if (exchange !== 'ALL' && (s.exchange || 'NSE') !== exchange) return false;
+    if (sector !== 'ALL') {
+      const norm = (s.sector || '').toLowerCase();
+      if (sector === 'IT' && !(norm.includes('it') || norm.includes('information technology'))) return false;
+      else if (sector === 'Banking' && !(norm.includes('financial') || norm.includes('banking'))) return false;
+      else if (sector === 'Pharma' && !(norm.includes('pharma') || norm.includes('health'))) return false;
+      else if (sector === 'Metals' && !(norm.includes('metal') || norm.includes('mining'))) return false;
+      else if (!['IT', 'Banking', 'Pharma', 'Metals'].includes(sector) && !norm.includes(sector.toLowerCase())) return false;
+    }
+    if (performance === 'GAINERS') {
+      if (s.price === null || s.change < 0) return false;
+    } else if (performance === 'LOSERS') {
+      if (s.price === null || s.change >= 0) return false;
+    }
+    return true;
   });
 
-  // If query does not match any local stocks, do a live search on Yahoo Finance
+  // Sort exact/prefix query matches first when searching, otherwise keep curated stocks first on ALL or A-Z alphabetical
+  if (query) {
+    list.sort((a, b) => {
+      const aSym = a.symbol.toLowerCase();
+      const bSym = b.symbol.toLowerCase();
+      const aScore = aSym === query ? 0 : aSym.startsWith(query) ? 1 : a.name.toLowerCase().startsWith(query) ? 2 : 3;
+      const bScore = bSym === query ? 0 : bSym.startsWith(query) ? 1 : b.name.toLowerCase().startsWith(query) ? 2 : 3;
+      if (aScore !== bScore) return aScore - bScore;
+      return aSym.localeCompare(bSym);
+    });
+  } else if (letter === 'ALL' && sector === 'ALL' && performance === 'ALL') {
+    // Show featured stocks with rich data first, then full A-Z alphabetical
+    list.sort((a, b) => {
+      const aRich = !a.isMasterEntry ? 0 : 1;
+      const bRich = !b.isMasterEntry ? 0 : 1;
+      if (aRich !== bRich) return aRich - bRich;
+      return a.symbol.localeCompare(b.symbol);
+    });
+  }
+
+  const total = list.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * limit;
+  const pageItems = list.slice(startIdx, startIdx + limit);
+
+  // Lazy-enrich up to 12 visible items per page that don't have a live/cached price yet
+  if (shouldEnrich) {
+    const toFetch = pageItems.filter(s => s.price === null || s.price === undefined).slice(0, 12);
+    if (toFetch.length > 0) {
+      await Promise.allSettled(toFetch.map(s => fetchYahooPrice(s.symbol)));
+    }
+  }
+
+  const enrichedPage = pageItems.map(mergeStockWithCache);
+
+  res.json({
+    success: true,
+    total,
+    masterTotal: ALL_STOCKS_DIRECTORY.length,
+    page: safePage,
+    limit,
+    totalPages,
+    data: enrichedPage
+  });
+});
+
+app.get('/api/stocks/search', async (req, res) => {
+  const query = (req.query.q || '').toLowerCase().trim();
+  if (!query) {
+    return res.json({ success: true, data: STOCKS_DATABASE.slice(0, 15).map(mergeStockWithCache) });
+  }
+  
+  // Search across ALL 2,600+ A-Z NSE stocks + rich local database
+  const filtered = ALL_STOCKS_DIRECTORY.filter(stock => 
+    stock.symbol.toLowerCase().includes(query) || 
+    stock.name.toLowerCase().includes(query) ||
+    (stock.sector || '').toLowerCase().includes(query)
+  );
+
+  // Rank exact symbol match -> symbol prefix -> name prefix -> substring
+  filtered.sort((a, b) => {
+    const aSym = a.symbol.toLowerCase();
+    const bSym = b.symbol.toLowerCase();
+    const aScore = aSym === query ? 0 : aSym.startsWith(query) ? 1 : a.name.toLowerCase().startsWith(query) ? 2 : 3;
+    const bScore = bSym === query ? 0 : bSym.startsWith(query) ? 1 : b.name.toLowerCase().startsWith(query) ? 2 : 3;
+    if (aScore !== bScore) return aScore - bScore;
+    return aSym.localeCompare(bSym);
+  });
+
+  const topMatches = filtered.slice(0, 20);
+  // Enrich top 8 uncached search matches with live prices in parallel
+  const uncachedTop = topMatches.filter(s => !livePricesCache[s.symbol] && (s.price === null || s.price === undefined)).slice(0, 8);
+  if (uncachedTop.length > 0) {
+    await Promise.allSettled(uncachedTop.map(s => fetchYahooPrice(s.symbol)));
+  }
+
+  const finalData = topMatches.map(mergeStockWithCache);
+
+  // If query does not match any local/master stocks, do a live search on Yahoo Finance
   if (finalData.length === 0 && query.length > 1) {
     try {
       const yahooSearchUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query)}`;
-      const res = await fetch(yahooSearchUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-      const json = await res.json();
+      const yahooRes = await fetch(yahooSearchUrl, {
+        signal: AbortSignal.timeout(3500),
+        headers: { 'User-Agent': 'Mozilla/5.0' }
+      });
+      const json = await yahooRes.json();
       if (json && json.quotes) {
         const yahooQuotes = json.quotes
           .filter(q => q.symbol && (q.symbol.endsWith('.NS') || q.symbol.endsWith('.BO') || q.quoteType === 'EQUITY'))
-          .slice(0, 5)
+          .slice(0, 8)
           .map(q => ({
             symbol: q.symbol.replace('.NS', '').replace('.BO', ''),
             name: q.shortname || q.longname || q.symbol,
             exchange: q.exchange === 'BSE' ? 'BSE' : 'NSE',
             sector: 'Equity / Stock',
-            price: 0,
+            price: null,
             change: 0,
             changePercent: 0
           }));
         
-        // Fetch prices for search results
-        for (const q of yahooQuotes) {
-          const priceInfo = await fetchYahooPrice(q.symbol);
-          if (priceInfo) {
-            q.price = priceInfo.price;
-            q.change = priceInfo.change;
-            q.changePercent = priceInfo.changePercent;
-          }
-        }
+        await Promise.allSettled(
+          yahooQuotes.map(async (q) => {
+            const priceInfo = await fetchYahooPrice(q.symbol);
+            if (priceInfo) {
+              q.price = priceInfo.price;
+              q.change = priceInfo.change;
+              q.changePercent = priceInfo.changePercent;
+            }
+          })
+        );
         return res.json({ success: true, data: yahooQuotes });
       }
     } catch (err) {
@@ -652,7 +842,7 @@ app.get('/api/stocks/quote', async (req, res) => {
   const livePrice = await fetchYahooPrice(symbol);
   
   // Find fundamental card profile matching the symbol
-  const localProfile = STOCKS_DATABASE.find(s => s.symbol === symbol);
+  const localProfile = ALL_STOCKS_MAP.get(symbol);
   
   if (!livePrice && !localProfile) {
     return res.status(404).json({ success: false, message: "Stock not found" });
@@ -660,14 +850,14 @@ app.get('/api/stocks/quote', async (req, res) => {
 
   const quote = {
     symbol,
-    price: livePrice ? livePrice.price : (localProfile ? localProfile.price : 0),
-    change: livePrice ? livePrice.change : (localProfile ? localProfile.change : 0),
-    changePercent: livePrice ? livePrice.changePercent : (localProfile ? localProfile.changePercent : 0),
-    prevClose: livePrice ? livePrice.prevClose : (localProfile ? localProfile.prevClose : 0),
-    open: livePrice ? livePrice.open : (localProfile ? localProfile.open : 0),
-    high: livePrice ? livePrice.high : (localProfile ? localProfile.high : 0),
-    low: livePrice ? livePrice.low : (localProfile ? localProfile.low : 0),
-    volume: livePrice ? livePrice.volume : (localProfile ? localProfile.volume : 0),
+    price: livePrice ? livePrice.price : (localProfile ? (localProfile.price || 0) : 0),
+    change: livePrice ? livePrice.change : (localProfile ? (localProfile.change || 0) : 0),
+    changePercent: livePrice ? livePrice.changePercent : (localProfile ? (localProfile.changePercent || 0) : 0),
+    prevClose: livePrice ? livePrice.prevClose : (localProfile ? (localProfile.prevClose || 0) : 0),
+    open: livePrice ? livePrice.open : (localProfile ? (localProfile.open || 0) : 0),
+    high: livePrice ? livePrice.high : (localProfile ? (localProfile.high || 0) : 0),
+    low: livePrice ? livePrice.low : (localProfile ? (localProfile.low || 0) : 0),
+    volume: livePrice ? livePrice.volume : (localProfile ? (localProfile.volume || 0) : 0),
     lastUpdated: livePrice ? livePrice.lastUpdated : new Date().toISOString()
   };
 
@@ -675,60 +865,87 @@ app.get('/api/stocks/quote', async (req, res) => {
 });
 
 app.get('/api/stocks/:symbol', async (req, res) => {
-  const symbol = req.params.symbol.toUpperCase();
+  const symbol = decodeURIComponent(req.params.symbol).toUpperCase().trim();
   
   // Try fetching live price
   const livePrice = await fetchYahooPrice(symbol);
   
-  // Find fundamental card profile matching the symbol
-  const localProfile = STOCKS_DATABASE.find(s => s.symbol === symbol);
+  // Find profile matching the symbol (rich local equity, NSE A-Z master, or market index)
+  const richProfile = STOCKS_DATABASE.find(s => s.symbol === symbol);
+  const masterProfile = !richProfile ? ALL_STOCKS_MAP.get(symbol) : null;
+  const localIndex = !richProfile && !masterProfile ? findMarketIndex(symbol) : null;
+  const isIndex = Boolean(localIndex || INDEX_TICKER_MAP[symbol] || symbol.startsWith('^') || symbol.includes('='));
+  const baseSource = richProfile || masterProfile || localIndex;
   
-  if (!livePrice && !localProfile) {
+  if (!livePrice && !baseSource) {
     return res.status(404).json({ success: false, message: "Stock not found" });
   }
 
+  const refPrice = livePrice ? livePrice.price : (baseSource && baseSource.price ? baseSource.price : 100);
+  const indexDefaults = {
+    symbol: baseSource ? baseSource.symbol : symbol,
+    name: baseSource ? baseSource.name : symbol,
+    sector: symbol === 'USD/INR' ? "Currency Pair" : "Market Index",
+    industry: symbol === 'USD/INR' ? "Forex / Spot Rate" : "Benchmark & Market Indicator",
+    marketCap: "Index Benchmark",
+    peRatio: "—",
+    pbRatio: "—",
+    eps: "—",
+    divYield: "—",
+    fiftyTwoHigh: parseFloat((refPrice * 1.12).toFixed(2)),
+    fiftyTwoLow: parseFloat((refPrice * 0.88).toFixed(2)),
+    bookValue: "—",
+    roe: "—",
+    roce: "—",
+    faceValue: "—",
+    isIndex: true
+  };
+
+  const equityDefaults = {
+    symbol,
+    name: masterProfile ? masterProfile.name : `${symbol} Ltd`,
+    sector: masterProfile ? masterProfile.sector : "NSE Listed Equity",
+    industry: masterProfile ? masterProfile.industry : "Mainboard Equity",
+    marketCap: masterProfile ? masterProfile.marketCap : "NSE Listed",
+    peRatio: "—",
+    pbRatio: "—",
+    eps: "—",
+    divYield: "—",
+    fiftyTwoHigh: parseFloat((refPrice * 1.2).toFixed(2)),
+    fiftyTwoLow: parseFloat((refPrice * 0.8).toFixed(2)),
+    bookValue: "—",
+    roe: "—",
+    roce: "—",
+    faceValue: masterProfile ? masterProfile.faceValue : "₹10",
+    circuitUpper: parseFloat((refPrice * 1.1).toFixed(2)),
+    circuitLower: parseFloat((refPrice * 0.9).toFixed(2)),
+    deliveryPercent: "—",
+    orderBook: {
+      bids: [{ price: parseFloat((refPrice - 0.5).toFixed(2)), qty: 1200 }],
+      asks: [{ price: parseFloat((refPrice + 0.5).toFixed(2)), qty: 1500 }]
+    }
+  };
+
   // Merge fundamental data with live price details
   const finalProfile = {
-    ...(localProfile || {
-      symbol,
-      name: symbol + " Ltd",
-      sector: "Sector Equity",
-      industry: "Generic Industry",
-      marketCap: "₹20,000 Cr",
-      peRatio: 22.4,
-      pbRatio: 2.1,
-      eps: "₹15.20",
-      divYield: "1.0%",
-      fiftyTwoHigh: (livePrice ? livePrice.price : 100) * 1.2,
-      fiftyTwoLow: (livePrice ? livePrice.price : 100) * 0.8,
-      bookValue: "₹150",
-      roe: "12%",
-      roce: "14%",
-      faceValue: "₹10",
-      circuitUpper: (livePrice ? livePrice.price : 100) * 1.1,
-      circuitLower: (livePrice ? livePrice.price : 100) * 0.9,
-      deliveryPercent: "50%",
-      orderBook: {
-        bids: [{ price: (livePrice ? livePrice.price : 100) - 0.5, qty: 1200 }],
-        asks: [{ price: (livePrice ? livePrice.price : 100) + 0.5, qty: 1500 }]
-      }
-    }),
-    price: livePrice ? livePrice.price : (localProfile ? localProfile.price : 0),
-    change: livePrice ? livePrice.change : (localProfile ? localProfile.change : 0),
-    changePercent: livePrice ? livePrice.changePercent : (localProfile ? localProfile.changePercent : 0),
-    prevClose: livePrice ? livePrice.prevClose : (localProfile ? localProfile.prevClose : 0),
-    open: livePrice ? livePrice.open : (localProfile ? localProfile.open : 0),
-    high: livePrice ? livePrice.high : (localProfile ? localProfile.high : 0),
-    low: livePrice ? livePrice.low : (localProfile ? localProfile.low : 0),
-    volume: livePrice ? livePrice.volume.toLocaleString('en-IN') : (localProfile ? localProfile.volume : 0),
-    exchange: livePrice ? livePrice.exchange : (localProfile ? localProfile.exchange : 'NSE')
+    ...(richProfile || (isIndex ? indexDefaults : equityDefaults)),
+    isIndex,
+    price: livePrice ? livePrice.price : (baseSource && baseSource.price !== null ? baseSource.price : refPrice),
+    change: livePrice ? livePrice.change : (baseSource ? (baseSource.change || 0) : 0),
+    changePercent: livePrice ? livePrice.changePercent : (baseSource ? (baseSource.changePercent || 0) : 0),
+    prevClose: livePrice ? livePrice.prevClose : (baseSource && baseSource.prevClose ? baseSource.prevClose : parseFloat((refPrice - (baseSource ? (baseSource.change || 0) : 0)).toFixed(2))),
+    open: livePrice ? livePrice.open : (baseSource && baseSource.open ? baseSource.open : refPrice),
+    high: livePrice ? livePrice.high : (baseSource && baseSource.high ? baseSource.high : refPrice),
+    low: livePrice ? livePrice.low : (baseSource && baseSource.low ? baseSource.low : refPrice),
+    volume: livePrice ? livePrice.volume.toLocaleString('en-IN') : (richProfile ? richProfile.volume : "—"),
+    exchange: localIndex ? localIndex.exchange : (livePrice ? livePrice.exchange : (baseSource ? (baseSource.exchange || 'NSE') : 'NSE'))
   };
 
   res.json({ success: true, data: finalProfile });
 });
 
 app.get('/api/stocks/:symbol/chart', async (req, res) => {
-  const symbol = req.params.symbol.toUpperCase();
+  const symbol = decodeURIComponent(req.params.symbol).toUpperCase().trim();
   const timeframe = req.query.timeframe || '1D';
   const cleaned = cleanTickerSymbol(symbol);
 
@@ -750,7 +967,10 @@ app.get('/api/stocks/:symbol/chart', async (req, res) => {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleaned)}?range=${range}&interval=${interval}`;
 
   try {
-    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(4000),
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
     const json = await response.json();
     if (json && json.chart && json.chart.result && json.chart.result[0]) {
       const resData = json.chart.result[0];
@@ -777,7 +997,9 @@ app.get('/api/stocks/:symbol/chart', async (req, res) => {
         };
       }).filter(c => c !== null);
 
-      return res.json({ success: true, symbol, timeframe, data: candles });
+      if (candles.length > 0) {
+        return res.json({ success: true, symbol, timeframe, data: candles });
+      }
     }
   } catch (err) {
     console.warn(`Chart fetch failed for ${symbol}:`, err.message);
@@ -787,19 +1009,23 @@ app.get('/api/stocks/:symbol/chart', async (req, res) => {
   // Ensure we generate some nice mock candlesticks
   const points = timeframe === '1D' ? 40 : 30;
   const candles = [];
-  let basePrice = 100;
+  let basePrice = 250;
+  const cached = livePricesCache[symbol];
   const localStock = STOCKS_DATABASE.find(s => s.symbol === symbol);
-  if (localStock) basePrice = localStock.price;
+  const localIndex = !localStock ? findMarketIndex(symbol) : null;
+  if (cached && cached.price) basePrice = cached.price;
+  else if (localStock) basePrice = localStock.price;
+  else if (localIndex) basePrice = localIndex.price;
 
-  let currentPrice = basePrice * 0.95;
+  let currentPrice = basePrice * 0.97;
   const now = Date.now();
   for (let i = points; i >= 0; i--) {
     const timestamp = new Date(now - i * 15 * 60 * 1000).toISOString();
     const open = currentPrice;
     const change = (Math.random() - 0.48) * (basePrice * 0.015);
-    const close = Math.max(1, open + change);
+    const close = Math.max(0.01, open + change);
     const high = Math.max(open, close) + Math.random() * (basePrice * 0.005);
-    const low = Math.min(open, close) - Math.random() * (basePrice * 0.005);
+    const low = Math.max(0.01, Math.min(open, close) - Math.random() * (basePrice * 0.005));
     
     candles.push({
       time: timestamp,
@@ -2114,6 +2340,16 @@ app.get('*', (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Indian Stock Market Trading Server listening on port ${PORT}`);
+// Prevent unhandled errors from crashing the background API server
+process.on('uncaughtException', (err) => {
+  console.error('🛡️ Uncaught Exception caught by server safety handler:', err?.message || err);
 });
+
+process.on('unhandledRejection', (reason) => {
+  console.error('🛡️ Unhandled Rejection caught by server safety handler:', reason?.message || reason);
+});
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Indian Stock Market Trading Server listening on 0.0.0.0:${PORT}`);
+});
+

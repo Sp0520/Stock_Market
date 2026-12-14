@@ -9,8 +9,11 @@ RUN apt-get update && apt-get install -y \
     && docker-php-ext-install mysqli pdo pdo_mysql \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Enable Apache modules
-RUN a2enmod rewrite headers proxy proxy_http
+# Enable Apache modules and configure robust reverse proxy for Node API
+RUN a2enmod rewrite headers proxy proxy_http \
+    && echo "ProxyPass /api http://127.0.0.1:5000/api retry=0 timeout=60\nProxyPassReverse /api http://127.0.0.1:5000/api\nProxyPreserveHost On" > /etc/apache2/conf-available/node-api-proxy.conf \
+    && a2enconf node-api-proxy
+
 
 # Set working directory
 WORKDIR /var/www/html

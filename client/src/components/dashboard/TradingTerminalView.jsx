@@ -3,6 +3,7 @@ import { TrendingUp, TrendingDown, Info, Search, Heart, ShieldCheck, RefreshCw, 
 import { 
   fetchMarketIndices, 
   fetchStocksList, 
+  searchStocks,
   fetchStockDetails, 
   fetchStockChart, 
   estimateCharges, 
@@ -51,7 +52,7 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
     const minPrice = Math.min(...lows) * 0.998;
     const priceRange = maxPrice - minPrice || 1;
 
-    const xProj = (index) => paddingLeft + (index / (candles.length - 1)) * plotWidth;
+    const xProj = (index) => paddingLeft + (index / Math.max(1, candles.length - 1)) * plotWidth;
     const yProj = (price) => paddingTop + plotHeight * (1 - (price - minPrice) / priceRange);
 
     ctx.clearRect(0, 0, width, height);
@@ -69,6 +70,7 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
 
       ctx.fillStyle = '#64748b';
       ctx.font = '9px JetBrains Mono, monospace';
+      ctx.textAlign = 'left';
       ctx.fillText('₹' + p.toFixed(2), paddingLeft + plotWidth + 6, y + 3);
     }
 
@@ -262,13 +264,15 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
   );
 };
 
-export const TradingTerminalView = ({ onOrderExecuted }) => {
+export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
   const [stocks, setStocks] = useState([]);
-  const [selectedSymbol, setSelectedSymbol] = useState('RELIANCE');
+  const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
   
   // Search & Navigation
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState(null);
+  const [searchingStocks, setSearchingStocks] = useState(false);
   const [indices, setIndices] = useState([]);
 
   // Timeframe and Chart
@@ -290,6 +294,39 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
   // Watchlist check
   const [isWatchlisted, setIsWatchlisted] = useState(false);
   const [mobileTab, setMobileTab] = useState('CHART'); // CHART, DEPTH, TICKET
+
+  useEffect(() => {
+    if (propSelectedSymbol) {
+      setSelectedSymbol(propSelectedSymbol);
+    }
+  }, [propSelectedSymbol]);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults(null);
+      setSearchingStocks(false);
+      return;
+    }
+
+    let active = true;
+    setSearchingStocks(true);
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await searchStocks(q);
+        if (active) setSearchResults(matches || []);
+      } catch (err) {
+        if (active) setSearchResults([]);
+      } finally {
+        if (active) setSearchingStocks(false);
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   // Load initial stocks and indices
   const loadInitialData = async () => {
@@ -362,11 +399,13 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
   }, []);
 
   useEffect(() => {
+    setHoveredCandle(null);
     loadStockData(selectedSymbol, false);
     loadChartData(selectedSymbol, timeframe, false);
   }, [selectedSymbol]);
 
   useEffect(() => {
+    setHoveredCandle(null);
     loadChartData(selectedSymbol, timeframe, false);
   }, [timeframe]);
 
@@ -579,10 +618,7 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
     }
   };
 
-  const filteredStocks = stocks.filter(s => 
-    s.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const displayedStocks = searchResults !== null ? searchResults : stocks;
 
   // Generate dynamic Bid/Ask ladder based on current stock price
   const getBidAskLadder = () => {
@@ -617,8 +653,17 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
         {indices.slice(0, 6).map((ind, idx) => {
           const isUp = ind.change >= 0;
           const isCurrency = ind.symbol === "USD/INR";
+          const isActive = selectedSymbol.toUpperCase() === ind.symbol.toUpperCase();
           return (
-            <div key={idx} className="glass-card p-3 flex flex-col justify-between hover:border-cyan-500/30 cursor-pointer font-mono bg-slate-950/20">
+            <div
+              key={idx}
+              onClick={() => setSelectedSymbol(ind.symbol)}
+              className={`glass-card p-3 flex flex-col justify-between cursor-pointer font-mono transition-all ${
+                isActive
+                  ? 'bg-slate-900 border-cyan-400 shadow-md shadow-cyan-500/10'
+                  : 'bg-slate-950/20 hover:border-cyan-500/30'
+              }`}
+            >
               <div className="flex items-center justify-between text-[10px]">
                 <span className="font-extrabold text-white">{ind.symbol}</span>
                 <span className="text-slate-500 scale-90 uppercase font-bold">{ind.exchange}</span>
@@ -653,7 +698,7 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input
               type="text"
-              placeholder="Search TCS, Reliance..."
+              placeholder="Search All A–Z NSE Stocks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full glass-input pl-9 text-xs text-white"
@@ -661,12 +706,15 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-            {filteredStocks.length === 0 ? (
+            {searchingStocks && displayedStocks.length === 0 ? (
+              <div className="text-center text-xs text-slate-400 py-6 font-mono">Searching A–Z equities...</div>
+            ) : displayedStocks.length === 0 ? (
               <div className="text-center text-xs text-slate-500 py-6">No matching assets found</div>
             ) : (
-              filteredStocks.map((stock) => {
+              displayedStocks.map((stock) => {
                 const isActive = selectedSymbol === stock.symbol;
-                const isUp = stock.change >= 0;
+                const hasPrice = stock.price !== null && stock.price !== undefined && stock.price > 0;
+                const isUp = (stock.change || 0) >= 0;
                 return (
                   <div
                     key={stock.symbol}
@@ -683,10 +731,16 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
                     </div>
                     <p className="text-[10px] text-slate-400 truncate font-medium">{stock.name}</p>
                     <div className="flex items-baseline justify-between pt-1 font-mono">
-                      <span className="text-xs font-bold text-white">₹{stock.price.toFixed(2)}</span>
-                      <span className={`text-[9px] font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {isUp ? '+' : ''}{stock.changePercent.toFixed(2)}%
-                      </span>
+                      {hasPrice ? (
+                        <>
+                          <span className="text-xs font-bold text-white">₹{Number(stock.price).toFixed(2)}</span>
+                          <span className={`text-[9px] font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {isUp ? '+' : ''}{(stock.changePercent || 0).toFixed(2)}%
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[10px] font-bold text-cyan-400">Open Live Chart →</span>
+                      )}
                     </div>
                   </div>
                 );
@@ -733,7 +787,7 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
                   <div>
                     <h2 className="text-base font-extrabold text-white leading-none">{stockDetails.name}</h2>
                     <span className="text-[9.5px] text-slate-400 font-mono font-bold uppercase tracking-wider block mt-1.5">
-                      {stockDetails.exchange}: {selectedSymbol} • Equity
+                      {stockDetails.exchange}: {selectedSymbol} • {stockDetails.isIndex ? (selectedSymbol === 'USD/INR' ? 'Currency' : 'Index') : 'Equity'}
                     </span>
                   </div>
                 </div>
@@ -824,46 +878,119 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
                 </div>
               </div>
 
-              {/* Company Profile card */}
+              {/* Company / Index Profile card */}
               <div className="glass-card p-5 space-y-4 bg-slate-950/20">
-                <h3 className="text-xs font-bold text-white uppercase tracking-widest">Company Profile</h3>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-mono">
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Market Cap</span>
-                    <span className="text-white font-extrabold">{stockDetails.marketCap}</span>
+                <h3 className="text-xs font-bold text-white uppercase tracking-widest">
+                  {stockDetails.isIndex ? 'Index Overview' : 'Company Profile'}
+                </h3>
+                {stockDetails.isIndex ? (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-mono">
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Open</span>
+                      <span className="text-white font-extrabold">₹{(stockDetails.open ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Prev Close</span>
+                      <span className="text-white font-extrabold">₹{(stockDetails.prevClose ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Day High</span>
+                      <span className="text-emerald-400 font-extrabold">₹{(stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Day Low</span>
+                      <span className="text-rose-400 font-extrabold">₹{(stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week High</span>
+                      <span className="text-emerald-400 font-extrabold">₹{(stockDetails.fiftyTwoHigh ?? stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week Low</span>
+                      <span className="text-rose-400 font-extrabold">₹{(stockDetails.fiftyTwoLow ?? stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5 col-span-2">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Benchmark Category</span>
+                      <span className="text-slate-300 font-extrabold truncate block">{stockDetails.sector || 'Market Index'} • {stockDetails.industry || stockDetails.exchange}</span>
+                    </div>
                   </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">P/E Ratio</span>
-                    <span className="text-white font-extrabold">{stockDetails.peRatio}</span>
+                ) : (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-mono">
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Market Cap</span>
+                      <span className="text-white font-extrabold">{stockDetails.marketCap || '—'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">P/E Ratio</span>
+                      <span className="text-white font-extrabold">{stockDetails.peRatio || '—'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">EPS (Earnings / Share)</span>
+                      <span className="text-cyan-400 font-extrabold">{stockDetails.eps || '—'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Dividend Yield</span>
+                      <span className="text-emerald-400 font-extrabold">{stockDetails.divYield || '—'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week High</span>
+                      <span className="text-emerald-400 font-extrabold">₹{(stockDetails.fiftyTwoHigh ?? stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week Low</span>
+                      <span className="text-rose-400 font-extrabold">₹{(stockDetails.fiftyTwoLow ?? stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5 col-span-2">
+                      <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Sector Equity / Industry Group</span>
+                      <span className="text-slate-300 font-extrabold truncate block">{stockDetails.sector} • {stockDetails.industry}</span>
+                    </div>
                   </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">EPS (Earnings / Share)</span>
-                    <span className="text-cyan-400 font-extrabold">{stockDetails.eps}</span>
-                  </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Dividend Yield</span>
-                    <span className="text-emerald-400 font-extrabold">{stockDetails.divYield}</span>
-                  </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week High</span>
-                    <span className="text-emerald-400 font-extrabold">₹{stockDetails.fiftyTwoHigh.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week Low</span>
-                    <span className="text-rose-400 font-extrabold">₹{stockDetails.fiftyTwoLow.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5 col-span-2">
-                    <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Sector Equity / Industry Group</span>
-                    <span className="text-slate-300 font-extrabold truncate block">{stockDetails.sector} • {stockDetails.industry}</span>
-                  </div>
-                </div>
+                )}
               </div>
 
             </div>
 
-            {/* Right column: Order Ticket & Order Book Depth */}
+            {/* Right column: Order Ticket & Order Book Depth (or Index Benchmark Info) */}
             <div className={`space-y-6 ${mobileTab !== 'CHART' ? 'block' : 'hidden xl:block'}`}>
-              
+              {stockDetails.isIndex ? (
+                <div className="glass-card p-5 space-y-4 bg-slate-950/20 border border-white/10 rounded-3xl">
+                  <div className="flex items-center justify-between border-b border-white/5 pb-2">
+                    <h3 className="text-xs font-bold text-cyan-400 uppercase tracking-widest">Index Benchmark</h3>
+                    <span className="text-[9.5px] text-slate-400 font-mono">{stockDetails.exchange}</span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    <strong className="text-white">{stockDetails.name}</strong> is a market benchmark indicator. Use the chart controls above to switch between <span className="text-cyan-300 font-semibold">CANDLESTICK</span>, <span className="text-cyan-300 font-semibold">AREA</span>, and <span className="text-cyan-300 font-semibold">LINE</span> views across timeframes.
+                  </p>
+                  <div className="space-y-2 text-[11px] font-mono bg-slate-950/70 p-3.5 rounded-2xl border border-white/5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Day Range</span>
+                      <span className="text-white font-bold">
+                        ₹{(stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')} – ₹{(stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Prev. Close</span>
+                      <span className="text-slate-200 font-bold">₹{(stockDetails.prevClose ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+                  <div className="space-y-2 pt-1">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Trade Popular Equities</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {['RELIANCE', 'TCS', 'HDFCBANK', 'INFY'].map((sym) => (
+                        <button
+                          key={sym}
+                          type="button"
+                          onClick={() => setSelectedSymbol(sym)}
+                          className="py-2 px-3 rounded-xl bg-slate-900/80 hover:bg-blue-600/20 border border-white/10 hover:border-cyan-500/40 text-xs font-bold text-white transition-all"
+                        >
+                          {sym}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+              <>
               {/* Order Form Card */}
               <div className={`glass-card p-5 space-y-4 flex flex-col justify-between bg-slate-950/20 rounded-3xl ${mobileTab === 'TICKET' ? 'block' : 'hidden xl:block'}`}>
                 <div>
@@ -1045,7 +1172,8 @@ export const TradingTerminalView = ({ onOrderExecuted }) => {
                   </div>
                 </div>
               </div>
-
+              </>
+              )}
             </div>
 
           </div>

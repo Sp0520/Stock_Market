@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Search, Bell, Menu, X, ShieldCheck, ChevronRight, Wallet } from 'lucide-react';
 import { formatINR } from '../../utils/formatters.js';
+import { searchStocks } from '../../services/api.js';
 
 export const FinanceHubNavbar = ({
   activeTab,
@@ -12,17 +13,51 @@ export const FinanceHubNavbar = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [stockSearchResults, setStockSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
 
-  const sampleSearchItems = [
-    { type: 'STOCK', symbol: "RELIANCE", name: "Reliance Industries Ltd.", price: 2455.70, change: 0.85, exchange: "NSE" },
-    { type: 'STOCK', symbol: "TCS", name: "Tata Consultancy Services Ltd.", price: 3410.90, change: 1.20, exchange: "NSE" },
-    { type: 'STOCK', symbol: "INFY", name: "Infosys Limited", price: 1874.50, change: 1.74, exchange: "NSE" },
-    { type: 'STOCK', symbol: "HDFCBANK", name: "HDFC Bank Limited", price: 1642.15, change: 0.91, exchange: "NSE" },
-    { type: 'STOCK', symbol: "ZOMATO", name: "Eternal Ltd (Zomato)", price: 268.40, change: 3.43, exchange: "NSE" },
+  const sampleNonStockItems = [
     { type: 'IPO', symbol: "NTPCGREEN", name: "NTPC Green Energy IPO", price: 108.00, change: 13.0, exchange: "IPO" },
     { type: 'MF', symbol: "PPFAS", name: "Parag Parikh Flexi Cap Fund", price: 88.25, change: 0.62, exchange: "AMFI" },
     { type: 'MF', symbol: "SBI-NIFTY", name: "SBI Nifty 50 Index Fund", price: 218.45, change: 0.54, exchange: "AMFI" }
   ];
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setStockSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    let active = true;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchStocks(q);
+        if (!active) return;
+        setStockSearchResults(
+          (res || []).slice(0, 12).map(s => ({
+            type: 'STOCK',
+            symbol: s.symbol,
+            name: s.name,
+            price: s.price,
+            change: s.changePercent || 0,
+            exchange: s.exchange || 'NSE'
+          }))
+        );
+      } catch (err) {
+        if (active) setStockSearchResults([]);
+      } finally {
+        if (active) setSearching(false);
+      }
+    }, 200);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   const handleSearchChange = (e) => {
     setSearchQuery(e.target.value);
@@ -49,6 +84,13 @@ export const FinanceHubNavbar = ({
     setMobileMenuOpen(false);
   };
 
+  const matchingNonStocks = sampleNonStockItems.filter(
+    s =>
+      s.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      s.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+  const combinedResults = [...stockSearchResults, ...matchingNonStocks];
+
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-white/10 px-4 md:px-6 py-2.5">
       <div className="flex items-center justify-between gap-4">
@@ -72,7 +114,7 @@ export const FinanceHubNavbar = ({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text"
-              placeholder="Search Indian Stocks, IPOs, Mutual Funds..."
+              placeholder="Search All A–Z Indian Stocks, IPOs, Funds..."
               value={searchQuery}
               onChange={handleSearchChange}
               className="w-full bg-slate-900/90 border border-white/10 rounded-xl pl-9 pr-4 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
@@ -81,40 +123,56 @@ export const FinanceHubNavbar = ({
 
           {showDropdown && (
             <div className="absolute left-0 right-0 top-full mt-2 glass-panel border border-cyan-500/30 rounded-2xl p-2 shadow-2xl z-50 max-h-80 overflow-y-auto">
-              {sampleSearchItems
-                .filter(s => s.symbol.toLowerCase().includes(searchQuery.toLowerCase()) || s.name.toLowerCase().includes(searchQuery.toLowerCase()))
-                .map((item) => (
-                  <div
-                    key={item.symbol}
-                    onClick={() => {
-                      if (item.type === 'STOCK') {
-                        onSelectStock(item.symbol);
-                        setActiveTab('stocks');
-                      } else if (item.type === 'IPO') {
-                        setActiveTab('ipo');
-                      } else {
-                        setActiveTab('mutual-funds');
-                      }
-                      setShowDropdown(false);
-                      setSearchQuery('');
-                    }}
-                    className="flex items-center justify-between p-2.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-xs">{item.symbol}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
-                          {item.exchange}
-                        </span>
+              {searching && combinedResults.length === 0 ? (
+                <div className="p-3 text-center text-[11px] text-slate-400 font-mono">Searching NSE A–Z directory...</div>
+              ) : combinedResults.length === 0 ? (
+                <div className="p-3 text-center text-[11px] text-slate-400">No matching stocks or funds found.</div>
+              ) : (
+                combinedResults.map((item) => {
+                  const hasPrice = item.price !== null && item.price !== undefined && item.price > 0;
+                  const isUp = (item.change || 0) >= 0;
+                  return (
+                    <div
+                      key={`${item.type}-${item.symbol}`}
+                      onClick={() => {
+                        if (item.type === 'STOCK') {
+                          onSelectStock(item.symbol);
+                          setActiveTab('stocks');
+                        } else if (item.type === 'IPO') {
+                          setActiveTab('ipo');
+                        } else {
+                          setActiveTab('mutual-funds');
+                        }
+                        setShowDropdown(false);
+                        setSearchQuery('');
+                      }}
+                      className="flex items-center justify-between p-2.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white text-xs">{item.symbol}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
+                            {item.exchange}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate">{item.name}</p>
                       </div>
-                      <p className="text-[11px] text-slate-400">{item.name}</p>
+                      <div className="text-right font-mono shrink-0">
+                        {hasPrice ? (
+                          <>
+                            <div className="text-xs font-semibold text-white">{formatINR(item.price)}</div>
+                            <div className={`text-[10px] font-semibold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {isUp ? '+' : ''}{Number(item.change || 0).toFixed(2)}%
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-[10px] font-bold text-cyan-400">Open →</span>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-right font-mono">
-                      <div className="text-xs font-semibold text-white">{formatINR(item.price)}</div>
-                      <div className="text-[10px] text-emerald-400 font-semibold">+{item.change}%</div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })
+              )}
             </div>
           )}
         </div>

@@ -240,6 +240,43 @@ export const IpoView = () => {
             </div>
           )}
         </div>
+      ) : loading ? (
+        /* LOADING SKELETON */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div key={n} className="glass-card rounded-2xl border border-white/10 p-5 space-y-4 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-white/10" />
+                <div className="space-y-2 flex-1">
+                  <div className="h-4 bg-white/10 rounded w-3/4" />
+                  <div className="h-3 bg-white/5 rounded w-1/2" />
+                </div>
+              </div>
+              <div className="h-16 bg-white/5 rounded-xl" />
+              <div className="h-8 bg-white/10 rounded-xl" />
+            </div>
+          ))}
+        </div>
+      ) : filteredIpos.length === 0 ? (
+        /* EMPTY STATE */
+        <div className="glass-card rounded-2xl border border-white/10 p-16 text-center space-y-4">
+          <Rocket className="w-12 h-12 text-amber-500/50 mx-auto" />
+          <h3 className="text-base font-bold text-white">No IPOs Found</h3>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            {searchQuery 
+              ? `No IPO matches your search "${searchQuery}". Try a different keyword.` 
+              : `No IPOs currently matching the "${activeTab}" category.`}
+          </p>
+          <button
+            onClick={() => {
+              setActiveTab('ALL');
+              setSearchQuery('');
+            }}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-all"
+          >
+            Show All IPOs
+          </button>
+        </div>
       ) : (
         /* IPO CARDS GRID */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

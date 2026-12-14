@@ -234,14 +234,44 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
       </div>
 
       {/* MUTUAL FUNDS LIST TABLE / CARDS */}
-      <div className="space-y-4">
-        {filteredFunds.map((fund) => {
-          const isComparing = compareList.some(f => f.id === fund.id);
-          return (
-            <div
-              key={fund.id}
-              className="glass-card rounded-2xl border border-white/10 hover:border-emerald-500/30 transition-all p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-6 group"
-            >
+      {loading ? (
+        <div className="space-y-4">
+          {[1, 2, 3, 4].map((n) => (
+            <div key={n} className="glass-card rounded-2xl border border-white/10 p-5 space-y-4 animate-pulse">
+              <div className="h-5 bg-white/10 rounded w-1/3" />
+              <div className="h-4 bg-white/5 rounded w-1/4" />
+              <div className="h-10 bg-white/5 rounded-xl" />
+            </div>
+          ))}
+        </div>
+      ) : filteredFunds.length === 0 ? (
+        <div className="glass-card rounded-2xl border border-white/10 p-16 text-center space-y-4">
+          <PieChart className="w-12 h-12 text-emerald-500/50 mx-auto" />
+          <h3 className="text-base font-bold text-white">No Mutual Funds Found</h3>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            {searchQuery
+              ? `No fund matching "${searchQuery}". Try searching for fund manager or category.`
+              : `No mutual funds found in category "${selectedCategory}".`}
+          </p>
+          <button
+            onClick={() => {
+              setSelectedCategory('ALL');
+              setSearchQuery('');
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition-all"
+          >
+            Show All Funds
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredFunds.map((fund) => {
+            const isComparing = compareList.some(f => f.id === fund.id);
+            return (
+              <div
+                key={fund.id}
+                className="glass-card rounded-2xl border border-white/10 hover:border-emerald-500/30 transition-all p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-6 group"
+              >
               
               {/* Fund Title & Basic Info */}
               <div className="space-y-2 flex-1">
@@ -355,7 +385,9 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
             </div>
           );
         })}
-      </div>
+        </div>
+      )}
+
 
       {/* MODAL: FUND DETAILS */}
       {detailFund && (
