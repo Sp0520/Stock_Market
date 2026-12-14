@@ -66,13 +66,39 @@ export function App() {
 
   const loadPortfolio = async () => {
     const token = localStorage.getItem('authToken');
-    if (!token) return;
+    if (!token) {
+      try {
+        const storedGuest = localStorage.getItem('guestPortfolio');
+        if (storedGuest) {
+          const guestData = JSON.parse(storedGuest);
+          if (guestData?.profile) {
+            setPortfolio((prev) => ({
+              ...prev,
+              profile: {
+                ...prev.profile,
+                availableBalance: guestData.profile.availableBalance ?? prev.profile.availableBalance,
+              },
+              stockMetrics: {
+                ...prev.stockMetrics,
+                holdings: guestData.holdings || prev.stockMetrics?.holdings || [],
+              },
+            }));
+          }
+        }
+      } catch {}
+      return;
+    }
     try {
       const data = await fetchUnifiedPortfolio();
       if (data) {
         setPortfolio(data);
         if (data.profile) {
-          setCurrentUser(prev => prev ? { ...prev, availableBalance: data.profile.availableBalance } : null);
+          setCurrentUser((prev) => {
+            if (!prev) return null;
+            const updated = { ...prev, availableBalance: data.profile.availableBalance };
+            try { localStorage.setItem('currentUser', JSON.stringify(updated)); } catch {}
+            return updated;
+          });
         }
       }
     } catch (err) {
@@ -81,17 +107,27 @@ export function App() {
   };
 
   useEffect(() => {
-    if (currentUser) {
+    if (currentUser || isGuestMode) {
       loadPortfolio();
     }
-  }, [currentUser]);
+  }, [currentUser, isGuestMode]);
 
   const handleSelectStock = (symbol) => {
     setSelectedStockTicker(symbol);
     setActiveTab('stocks');
   };
 
-  const handleOrderExecuted = () => {
+  const handleOrderExecuted = (res) => {
+    if (res && typeof res.updatedBalance === 'number') {
+      if (currentUser) {
+        setCurrentUser((prev) => (prev ? { ...prev, availableBalance: res.updatedBalance } : null));
+      } else {
+        setPortfolio((prev) => ({
+          ...prev,
+          profile: { ...prev.profile, availableBalance: res.updatedBalance },
+        }));
+      }
+    }
     loadPortfolio();
   };
 

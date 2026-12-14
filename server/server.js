@@ -113,6 +113,17 @@ let IN_MEMORY_ANNOUNCEMENTS = [
   { id: 2, title: 'SEBI Investor Protection Advisory', category: 'REGULATORY', message: 'Never share your trading passwords or OTPs with unauthorized entities.', severity: 'WARNING', date: 'Yesterday' }
 ];
 
+const getHoldingSymbol = (h) => String(h?.symbol || h?.stock_name || '').toUpperCase().trim();
+const getHoldingAvgPrice = (h) => parseFloat(h?.avgPrice ?? h?.purchase_price ?? 0) || 0;
+const findUserHolding = (holdings, cleanedSymbol) => {
+  const bare = cleanedSymbol.replace(/\.NS$|\.BO$/i, '');
+  return (holdings || []).find((h) => {
+    const hSym = getHoldingSymbol(h);
+    const hBare = hSym.replace(/\.NS$|\.BO$/i, '');
+    return hSym === cleanedSymbol || hBare === bare;
+  });
+};
+
 const getUserSessionData = (userId) => {
   let user = IN_MEMORY_USERS.find(u => u.id === parseInt(userId, 10));
   if (!user) {
@@ -128,9 +139,9 @@ const getUserSessionData = (userId) => {
       address: "A-404, Tech Park Heights, BKC, Mumbai - 400051",
       availableBalance: 125000.00,
       holdings: [
-        { stock_name: "TCS.NS", purchase_price: 3550.00, qty: 120, status: 1 },
-        { stock_name: "RELIANCE.NS", purchase_price: 2820.00, qty: 85, status: 1 },
-        { stock_name: "HDFCBANK.NS", purchase_price: 1510.00, qty: 120, status: 1 }
+        { stock_name: "TCS.NS", symbol: "TCS.NS", purchase_price: 3550.00, avgPrice: 3550.00, qty: 120, investmentValue: 426000.00, status: 1 },
+        { stock_name: "RELIANCE.NS", symbol: "RELIANCE.NS", purchase_price: 2820.00, avgPrice: 2820.00, qty: 85, investmentValue: 239700.00, status: 1 },
+        { stock_name: "HDFCBANK.NS", symbol: "HDFCBANK.NS", purchase_price: 1510.00, avgPrice: 1510.00, qty: 120, investmentValue: 181200.00, status: 1 }
       ],
       mfHoldings: [
         {
@@ -1246,12 +1257,14 @@ app.get('/api/portfolio', authenticateToken, async (req, res) => {
     let todaysProfit = 0;
 
     for (const h of user.holdings) {
-      const liveData = await fetchYahooPrice(h.symbol);
-      const currentPrice = liveData ? liveData.price : h.avgPrice;
+      const hSym = getHoldingSymbol(h);
+      const hAvg = getHoldingAvgPrice(h);
+      const liveData = await fetchYahooPrice(hSym);
+      const currentPrice = liveData ? liveData.price : hAvg;
       const dayChange = liveData ? liveData.change : 0;
       
-      const qty = parseInt(h.qty, 10);
-      const investmentValue = h.investmentValue;
+      const qty = parseInt(h.qty, 10) || 0;
+      const investmentValue = parseFloat(h.investmentValue ?? (qty * hAvg)) || 0;
       const currentValue = qty * currentPrice;
       const pnl = currentValue - investmentValue;
       const pnlPercent = investmentValue > 0 ? (pnl / investmentValue) * 100 : 0;
@@ -1261,17 +1274,17 @@ app.get('/api/portfolio', authenticateToken, async (req, res) => {
       todaysProfit += qty * dayChange;
 
       holdings.push({
-        symbol: h.symbol,
-        name: liveData ? liveData.symbol + " Ltd" : h.symbol + " Equity",
+        symbol: hSym,
+        name: liveData ? liveData.symbol + " Ltd" : hSym + " Equity",
         qty,
-        avgPrice: parseFloat(h.avgPrice.toFixed(2)),
+        avgPrice: parseFloat(hAvg.toFixed(2)),
         currentPrice: parseFloat(currentPrice.toFixed(2)),
         investmentValue: parseFloat(investmentValue.toFixed(2)),
         currentValue: parseFloat(currentValue.toFixed(2)),
         pnl: parseFloat(pnl.toFixed(2)),
         pnlPercent: parseFloat(pnlPercent.toFixed(2)),
         dayChange: parseFloat(dayChange.toFixed(2)),
-        exchange: liveData ? liveData.exchange : 'NSE'
+        exchange: liveData ? liveData.exchange : (hSym.endsWith('.BO') ? 'BSE' : 'NSE')
       });
     }
 
@@ -1309,25 +1322,41 @@ app.get('/api/portfolio', authenticateToken, async (req, res) => {
 app.post('/api/orders/place', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { symbol, type, orderCategory, qty, price } = req.body;
+  const normalizedType = String(type || '').toUpperCase().trim();
+  const normalizedCategory = String(orderCategory || 'MARKET').toUpperCase().trim();
 
-  if (!symbol || !type || !orderCategory || !qty) {
+  if (!symbol || !['BUY', 'SELL'].includes(normalizedType) || !qty) {
     return res.status(400).json({ success: false, message: "Invalid order payload" });
   }
 
   const numQty = parseInt(qty, 10);
-  if (numQty <= 0) return res.status(400).json({ success: false, message: "Quantity must be greater than 0" });
+  if (isNaN(numQty) || numQty <= 0) return res.status(400).json({ success: false, message: "Quantity must be greater than 0" });
 
-  const cleanedSymbol = cleanTickerSymbol(symbol);
+  const upperSymbol = String(symbol).toUpperCase().trim();
+  const cleanedSymbol = cleanTickerSymbol(upperSymbol);
   
-  // Retrieve execution price
+  // Retrieve execution price with fallbacks so all NSE/BSE equities execute smoothly
   let executionPrice = parseFloat(price);
-  if (orderCategory === 'MARKET') {
-    const liveInfo = await fetchYahooPrice(symbol);
-    if (!liveInfo) return res.status(400).json({ success: false, message: "Unable to retrieve current market price" });
-    executionPrice = liveInfo.price;
+  if (normalizedCategory === 'MARKET') {
+    const liveInfo = await fetchYahooPrice(upperSymbol);
+    if (liveInfo && liveInfo.price > 0) {
+      executionPrice = liveInfo.price;
+    } else {
+      const localStock =
+        STOCKS_DATABASE.find(s => s.symbol === upperSymbol) ||
+        ALL_STOCKS_MAP.get(upperSymbol) ||
+        ALL_STOCKS_MAP.get(`${upperSymbol}.BO`);
+      if (localStock && localStock.price > 0) {
+        executionPrice = localStock.price;
+      }
+    }
   }
 
-  const estimate = calculateTradeCharges(type, numQty, executionPrice);
+  if (isNaN(executionPrice) || executionPrice <= 0) {
+    return res.status(400).json({ success: false, message: "Unable to retrieve a valid execution price for this stock." });
+  }
+
+  const estimate = calculateTradeCharges(normalizedType, numQty, executionPrice);
   const totalAmountNeeded = estimate.estimatedTotalAmount;
 
   try {
@@ -1429,25 +1458,36 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
   } catch (err) {
     console.warn("Order execution DB transaction failed, executing in-memory fallback:", err.message);
     const user = getUserSessionData(userId);
+    if (!Array.isArray(user.holdings)) user.holdings = [];
 
-    if (type === 'BUY') {
+    if (normalizedType === 'BUY') {
       if (user.availableBalance < totalAmountNeeded) {
         return res.status(400).json({ success: false, message: "Insufficient funds in virtual account wallet." });
       }
       user.availableBalance -= totalAmountNeeded;
 
-      const existingHolding = user.holdings.find(h => h.symbol === cleanedSymbol);
+      const existingHolding = findUserHolding(user.holdings, cleanedSymbol);
       const investmentValue = numQty * executionPrice;
       if (existingHolding) {
-        existingHolding.qty += numQty;
-        existingHolding.investmentValue += investmentValue;
-        existingHolding.avgPrice = existingHolding.investmentValue / existingHolding.qty;
+        const prevQty = parseInt(existingHolding.qty, 10) || 0;
+        const prevInv = getHoldingAvgPrice(existingHolding) * prevQty;
+        const newQty = prevQty + numQty;
+        const newAvg = parseFloat(((prevInv + investmentValue) / newQty).toFixed(2));
+        existingHolding.qty = newQty;
+        existingHolding.stock_name = getHoldingSymbol(existingHolding) || cleanedSymbol;
+        existingHolding.symbol = existingHolding.stock_name;
+        existingHolding.investmentValue = parseFloat((prevInv + investmentValue).toFixed(2));
+        existingHolding.avgPrice = newAvg;
+        existingHolding.purchase_price = newAvg;
       } else {
         user.holdings.push({
+          stock_name: cleanedSymbol,
           symbol: cleanedSymbol,
           qty: numQty,
           avgPrice: executionPrice,
-          investmentValue
+          purchase_price: executionPrice,
+          investmentValue: parseFloat(investmentValue.toFixed(2)),
+          status: 1
         });
       }
 
@@ -1461,18 +1501,21 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
         credit: 0
       });
 
-    } else if (type === 'SELL') {
-      const existingHolding = user.holdings.find(h => h.symbol === cleanedSymbol);
+    } else if (normalizedType === 'SELL') {
+      const existingHolding = findUserHolding(user.holdings, cleanedSymbol);
       if (!existingHolding || existingHolding.qty < numQty) {
         return res.status(400).json({ success: false, message: "Insufficient shares in holdings to execute sell order." });
       }
 
+      const avg = getHoldingAvgPrice(existingHolding);
       user.availableBalance += (numQty * executionPrice) - estimate.totalCharges;
       existingHolding.qty -= numQty;
-      existingHolding.investmentValue = existingHolding.qty * existingHolding.avgPrice;
+      existingHolding.avgPrice = avg;
+      existingHolding.purchase_price = avg;
+      existingHolding.investmentValue = parseFloat((existingHolding.qty * avg).toFixed(2));
 
-      if (existingHolding.qty === 0) {
-        user.holdings = user.holdings.filter(h => h.symbol !== cleanedSymbol);
+      if (existingHolding.qty <= 0) {
+        user.holdings = user.holdings.filter(h => h !== existingHolding);
       }
 
       user.transactions.unshift({
@@ -1492,19 +1535,19 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
       id: newOrderId,
       time: new Date().toISOString(),
       symbol: cleanedSymbol,
-      type,
+      type: normalizedType,
       qty: numQty,
       price: executionPrice,
       charges: estimate.totalCharges,
       status: "EXECUTED",
-      orderCategory
+      orderCategory: normalizedCategory
     });
 
     return res.json({
       success: true,
-      message: `Order Executed successfully (Sandbox): ${type} ${numQty} shares of ${symbol} @ ₹${executionPrice}`,
+      message: `Order Executed successfully (Paper): ${normalizedType} ${numQty} shares of ${symbol} @ ₹${executionPrice}`,
       orderId: newOrderId,
-      updatedBalance: user.availableBalance
+      updatedBalance: parseFloat(user.availableBalance.toFixed(2))
     });
   }
 });
@@ -2180,11 +2223,14 @@ app.get('/api/portfolio/unified', authenticateToken, async (req, res) => {
   let stockDayProfit = 0;
 
   const stockHoldings = (user.holdings || []).map(h => {
-    const sym = h.stock_name.replace('.NS', '').replace('.BO', '');
-    const quote = livePricesCache[sym] || STOCKS_DATABASE.find(s => s.symbol === sym) || { price: h.purchase_price, change: 0, changePercent: 0 };
-    const inv = h.qty * h.purchase_price;
-    const cur = h.qty * quote.price;
-    const dayP = h.qty * (quote.change || 0);
+    const rawSym = getHoldingSymbol(h);
+    const sym = rawSym.replace(/\.NS$|\.BO$/i, '');
+    const avg = getHoldingAvgPrice(h);
+    const qty = parseInt(h.qty, 10) || 0;
+    const quote = livePricesCache[rawSym] || livePricesCache[sym] || STOCKS_DATABASE.find(s => s.symbol === sym) || { price: avg, change: 0, changePercent: 0 };
+    const inv = qty * avg;
+    const cur = qty * (quote.price || avg);
+    const dayP = qty * (quote.change || 0);
 
     stockInvested += inv;
     stockCurrent += cur;
@@ -2192,13 +2238,13 @@ app.get('/api/portfolio/unified', authenticateToken, async (req, res) => {
 
     return {
       symbol: sym,
-      qty: h.qty,
-      avgPrice: h.purchase_price,
-      currentPrice: quote.price,
-      invested: inv,
-      currentValue: cur,
-      pnl: cur - inv,
-      pnlPercent: inv > 0 ? ((cur - inv) / inv) * 100 : 0,
+      qty,
+      avgPrice: parseFloat(avg.toFixed(2)),
+      currentPrice: parseFloat((quote.price || avg).toFixed(2)),
+      invested: parseFloat(inv.toFixed(2)),
+      currentValue: parseFloat(cur.toFixed(2)),
+      pnl: parseFloat((cur - inv).toFixed(2)),
+      pnlPercent: inv > 0 ? parseFloat((((cur - inv) / inv) * 100).toFixed(2)) : 0,
       dayChange: quote.change || 0
     };
   });

@@ -356,25 +356,48 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       setStocks(st);
       setBrokerStatus(bStatus || { tradingMode: 'PAPER', connected: false, broker: null });
       
-      // Load user wallet balance if logged in
       const token = localStorage.getItem('authToken');
       if (token) {
         const profileStr = localStorage.getItem('currentUser');
         if (profileStr) {
           const userObj = JSON.parse(profileStr);
-          setWalletBalance(userObj.availableBalance || 100000.00);
+          setWalletBalance(userObj.availableBalance ?? 100000.00);
         }
       } else {
-        // Guest mode wallet
-        const storedGuest = localStorage.getItem('guestPortfolio');
-        if (storedGuest) {
-          const guestData = JSON.parse(storedGuest);
-          setWalletBalance(guestData.profile.availableBalance || 100000.00);
-        }
+        const guestData = getOrInitGuestPortfolio();
+        setWalletBalance(guestData.profile.availableBalance ?? 100000.00);
       }
     } catch (err) {
       console.warn("Error loading startup terminal data:", err.message);
     }
+  };
+
+  const getOrInitGuestPortfolio = () => {
+    const storedGuest = localStorage.getItem('guestPortfolio');
+    if (storedGuest) {
+      try {
+        const parsed = JSON.parse(storedGuest);
+        if (parsed && parsed.profile) {
+          if (!Array.isArray(parsed.holdings)) parsed.holdings = [];
+          if (!Array.isArray(parsed.orders)) parsed.orders = [];
+          return parsed;
+        }
+      } catch {}
+    }
+    const freshGuest = {
+      profile: {
+        name: "Guest Trader (Paper)",
+        availableBalance: 100000.00,
+        totalInvestment: 0,
+        currentPortfolioValue: 0,
+        totalProfit: 0,
+        totalProfitPercent: 0
+      },
+      holdings: [],
+      orders: []
+    };
+    localStorage.setItem('guestPortfolio', JSON.stringify(freshGuest));
+    return freshGuest;
   };
 
   const loadStockData = async (symbol, isSilent = false) => {
@@ -513,6 +536,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   // Execute Order submit
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
+    if (!stockDetails) {
+      alert("Stock price is still loading. Please try again in a moment.");
+      return;
+    }
+
     const execPrice = orderCategory === 'MARKET' ? stockDetails.price : parseFloat(limitPrice);
     if (isNaN(execPrice) || execPrice <= 0) {
       alert("Please enter a valid price.");
@@ -524,102 +552,100 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       return;
     }
 
+    const executeLocalGuestOrder = (bannerPrefix = 'Paper Sandbox Order Executed') => {
+      const guestData = getOrInitGuestPortfolio();
+      const totalCost = quantity * execPrice;
+      const charges = chargesInfo?.totalCharges ?? (20.0 + totalCost * 0.001);
+      const bareSym = selectedSymbol.replace(/\.NS$|\.BO$/i, '');
+
+      if (orderType === 'BUY') {
+        if (guestData.profile.availableBalance < totalCost + charges) {
+          alert(`Insufficient paper wallet balance (Available: ${formatINR(guestData.profile.availableBalance)}). Add virtual funds in Wallet & Broker!`);
+          return false;
+        }
+        guestData.profile.availableBalance = parseFloat((guestData.profile.availableBalance - (totalCost + charges)).toFixed(2));
+        const holdingIndex = guestData.holdings.findIndex(
+          (h) => h.symbol === selectedSymbol || h.symbol?.replace(/\.NS$|\.BO$/i, '') === bareSym
+        );
+        if (holdingIndex >= 0) {
+          const h = guestData.holdings[holdingIndex];
+          const oldTotalCost = h.qty * h.avgPrice;
+          const newQty = h.qty + quantity;
+          h.avgPrice = parseFloat(((oldTotalCost + totalCost) / newQty).toFixed(2));
+          h.qty = newQty;
+          h.currentPrice = execPrice;
+          h.currentValue = parseFloat((h.qty * execPrice).toFixed(2));
+          h.pnl = parseFloat((h.currentValue - h.qty * h.avgPrice).toFixed(2));
+          h.pnlPercent = h.avgPrice > 0 ? parseFloat(((h.pnl / (h.qty * h.avgPrice)) * 100).toFixed(2)) : 0;
+        } else {
+          guestData.holdings.push({
+            symbol: selectedSymbol,
+            name: stockDetails.name,
+            qty: quantity,
+            avgPrice: execPrice,
+            currentPrice: execPrice,
+            currentValue: parseFloat((quantity * execPrice).toFixed(2)),
+            pnl: 0,
+            pnlPercent: 0,
+            exchange: stockDetails.exchange || 'NSE'
+          });
+        }
+      } else {
+        const holdingIndex = guestData.holdings.findIndex(
+          (h) => h.symbol === selectedSymbol || h.symbol?.replace(/\.NS$|\.BO$/i, '') === bareSym
+        );
+        if (holdingIndex < 0 || guestData.holdings[holdingIndex].qty < quantity) {
+          alert(`Insufficient shares of ${selectedSymbol} in your Paper Portfolio to sell!`);
+          return false;
+        }
+        const h = guestData.holdings[holdingIndex];
+        guestData.profile.availableBalance = parseFloat((guestData.profile.availableBalance + (totalCost - charges)).toFixed(2));
+        h.qty -= quantity;
+        if (h.qty <= 0) {
+          guestData.holdings.splice(holdingIndex, 1);
+        } else {
+          h.currentPrice = execPrice;
+          h.currentValue = parseFloat((h.qty * execPrice).toFixed(2));
+          h.pnl = parseFloat((h.currentValue - h.qty * h.avgPrice).toFixed(2));
+          h.pnlPercent = h.avgPrice > 0 ? parseFloat(((h.pnl / (h.qty * h.avgPrice)) * 100).toFixed(2)) : 0;
+        }
+      }
+
+      const orderId = `ORD_${Math.floor(10000 + Math.random() * 90000)}`;
+      guestData.orders.unshift({
+        id: orderId,
+        time: new Date().toISOString(),
+        symbol: selectedSymbol,
+        type: orderType,
+        qty: quantity,
+        price: execPrice,
+        charges: parseFloat(charges.toFixed(2)),
+        status: 'EXECUTED',
+        orderCategory
+      });
+
+      const totalInvested = guestData.holdings.reduce((sum, h) => sum + h.qty * h.avgPrice, 0);
+      const currentHoldingsVal = guestData.holdings.reduce((sum, h) => sum + h.currentValue, 0);
+      guestData.profile.totalInvestment = parseFloat(totalInvested.toFixed(2));
+      guestData.profile.currentPortfolioValue = parseFloat(currentHoldingsVal.toFixed(2));
+      guestData.profile.totalProfit = parseFloat((currentHoldingsVal - totalInvested).toFixed(2));
+      guestData.profile.totalProfitPercent =
+        totalInvested > 0 ? parseFloat(((guestData.profile.totalProfit / totalInvested) * 100).toFixed(2)) : 0;
+
+      localStorage.setItem('guestPortfolio', JSON.stringify(guestData));
+      setWalletBalance(guestData.profile.availableBalance);
+      alert(`${bannerPrefix}: ${orderType} ${quantity} shares of ${selectedSymbol} at ₹${execPrice.toFixed(2)}`);
+      if (onOrderExecuted) onOrderExecuted({ updatedBalance: guestData.profile.availableBalance });
+      return true;
+    };
+
     const token = localStorage.getItem('authToken');
     if (!token) {
-      // Sandbox Order execution logic
       setOrderLoading(true);
       setTimeout(() => {
-        const storedGuest = localStorage.getItem('guestPortfolio');
-        if (!storedGuest) {
-          alert("Please open the TradeFlow dashboard first to initialize the Sandbox!");
-          setOrderLoading(false);
-          return;
-        }
-
-        const guestData = JSON.parse(storedGuest);
-        const totalCost = quantity * execPrice;
-        const charges = 20.00 + (totalCost * 0.001);
-
-        if (orderType === 'BUY') {
-          if (guestData.profile.availableBalance < (totalCost + charges)) {
-            alert("Insufficient virtual balance in Sandbox!");
-            setOrderLoading(false);
-            return;
-          }
-          guestData.profile.availableBalance -= (totalCost + charges);
-          const holdingIndex = guestData.holdings.findIndex(h => h.symbol === selectedSymbol);
-          if (holdingIndex >= 0) {
-            const h = guestData.holdings[holdingIndex];
-            const oldTotalCost = h.qty * h.avgPrice;
-            const newQty = h.qty + quantity;
-            h.avgPrice = parseFloat(((oldTotalCost + totalCost) / newQty).toFixed(2));
-            h.qty = newQty;
-            h.currentPrice = execPrice;
-            h.currentValue = h.qty * execPrice;
-            h.pnl = h.currentValue - (h.qty * h.avgPrice);
-            h.pnlPercent = parseFloat(((h.pnl / (h.qty * h.avgPrice)) * 100).toFixed(2));
-          } else {
-            guestData.holdings.push({
-              symbol: selectedSymbol,
-              name: stockDetails.name,
-              qty: quantity,
-              avgPrice: execPrice,
-              currentPrice: execPrice,
-              currentValue: quantity * execPrice,
-              pnl: 0,
-              pnlPercent: 0,
-              exchange: stockDetails.exchange || "NSE"
-            });
-          }
-        } else {
-          // SELL
-          const holdingIndex = guestData.holdings.findIndex(h => h.symbol === selectedSymbol);
-          if (holdingIndex < 0 || guestData.holdings[holdingIndex].qty < quantity) {
-            alert("Insufficient shares to sell in Sandbox!");
-            setOrderLoading(false);
-            return;
-          }
-          const h = guestData.holdings[holdingIndex];
-          guestData.profile.availableBalance += (totalCost - charges);
-          h.qty -= quantity;
-          if (h.qty === 0) {
-            guestData.holdings.splice(holdingIndex, 1);
-          } else {
-            h.currentPrice = execPrice;
-            h.currentValue = h.qty * execPrice;
-            h.pnl = h.currentValue - (h.qty * h.avgPrice);
-            h.pnlPercent = parseFloat(((h.pnl / (h.qty * h.avgPrice)) * 100).toFixed(2));
-          }
-        }
-
-        // Add order logs
-        const orderId = `ORD_${Math.floor(10000 + Math.random() * 90000)}`;
-        guestData.orders.unshift({
-          id: orderId,
-          time: new Date().toISOString(),
-          symbol: selectedSymbol,
-          type: orderType,
-          qty: quantity,
-          price: execPrice,
-          charges: charges,
-          status: "COMPLETED",
-          orderCategory: orderCategory
-        });
-
-        // Recalculate values
-        let totalInvested = guestData.holdings.reduce((sum, h) => sum + (h.qty * h.avgPrice), 0);
-        let currentHoldingsVal = guestData.holdings.reduce((sum, h) => sum + h.currentValue, 0);
-        guestData.profile.totalInvestment = totalInvested;
-        guestData.profile.currentPortfolioValue = currentHoldingsVal;
-        guestData.profile.totalProfit = currentHoldingsVal - totalInvested;
-        guestData.profile.totalProfitPercent = totalInvested > 0 ? parseFloat(((guestData.profile.totalProfit / totalInvested) * 100).toFixed(2)) : 0;
-        
-        localStorage.setItem('guestPortfolio', JSON.stringify(guestData));
-        setWalletBalance(guestData.profile.availableBalance);
+        executeLocalGuestOrder();
         setOrderLoading(false);
-        alert(`Sandbox Order Executed: ${orderType} ${quantity} shares of ${selectedSymbol} at ₹${execPrice}`);
-        if (onOrderExecuted) onOrderExecuted();
-      }, 500);
+      }, 250);
       return;
     }
 
@@ -653,8 +679,22 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     try {
       setOrderLoading(true);
       const res = await placeOrder(selectedSymbol, orderType, orderCategory, quantity, execPrice);
+      if (res.offlineSimulated) {
+        executeLocalGuestOrder('Paper Order Executed (Offline)');
+        return;
+      }
       alert(res.message);
-      setWalletBalance(res.updatedBalance);
+      if (typeof res.updatedBalance === 'number') {
+        setWalletBalance(res.updatedBalance);
+        try {
+          const curStr = localStorage.getItem('currentUser');
+          if (curStr) {
+            const curObj = JSON.parse(curStr);
+            curObj.availableBalance = res.updatedBalance;
+            localStorage.setItem('currentUser', JSON.stringify(curObj));
+          }
+        } catch {}
+      }
       if (onOrderExecuted) onOrderExecuted(res);
       await loadStockData(selectedSymbol);
     } catch (err) {
@@ -860,6 +900,32 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     <Star className={`w-4 h-4 ${isWatchlisted ? 'fill-current' : ''}`} />
                   </button>
                 </div>
+
+                {/* Quick Mobile/Tablet BUY & SELL Actions */}
+                {!stockDetails.isIndex && (
+                  <div className="xl:hidden w-full grid grid-cols-2 gap-2.5 pt-2 border-t border-white/5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderType('BUY');
+                        setMobileTab('TICKET');
+                      }}
+                      className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs uppercase tracking-wider shadow-md shadow-emerald-600/20"
+                    >
+                      Quick Buy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOrderType('SELL');
+                        setMobileTab('TICKET');
+                      }}
+                      className="py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs uppercase tracking-wider shadow-md shadow-blue-600/20"
+                    >
+                      Quick Sell
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Technical Chart Panel */}

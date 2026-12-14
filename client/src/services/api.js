@@ -412,22 +412,38 @@ export const fetchPortfolio = async () => {
 };
 
 export const placeOrder = async (symbol, type, orderCategory, qty, price) => {
+  const numQty = parseInt(qty, 10);
+  const numPrice = parseFloat(price);
   try {
     const res = await fetch(`${API_BASE_URL}/orders/place`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ symbol, type, orderCategory, qty, price })
+      body: JSON.stringify({ symbol, type, orderCategory, qty: numQty, price: numPrice })
     });
-    return await handleResponse(res);
+    const json = await res.json();
+    if (!res.ok || json.success === false) {
+      throw new Error(json.message || `Order rejected with status ${res.status}`);
+    }
+    return json;
   } catch (err) {
-    console.warn("Backend unavailable, executing simulated order:", err.message);
+    const isNetworkError =
+      err instanceof TypeError ||
+      /Failed to fetch|NetworkError|Load failed/i.test(err?.message || '');
+    if (!isNetworkError) {
+      throw err;
+    }
+
+    console.warn("Backend unreachable, executing offline paper order:", err.message);
+    const est = await estimateCharges(type, numQty, numPrice);
     const simulatedOrder = {
-      id: Date.now(),
+      id: `ORD_${Date.now()}`,
+      time: new Date().toISOString(),
       symbol,
       type,
       orderCategory,
-      qty: parseInt(qty, 10),
-      price: parseFloat(price),
+      qty: numQty,
+      price: numPrice,
+      charges: est.totalCharges || 0,
       status: 'EXECUTED',
       createdAt: new Date().toISOString()
     };
@@ -436,7 +452,8 @@ export const placeOrder = async (symbol, type, orderCategory, qty, price) => {
     localStorage.setItem('myOrders', JSON.stringify(stored));
     return {
       success: true,
-      message: `Order simulated successfully! ${type} ${qty} shares of ${symbol} at ₹${price}.`,
+      offlineSimulated: true,
+      message: `Paper Order Executed (Offline Mode): ${type} ${numQty} shares of ${symbol} at ₹${numPrice.toFixed(2)}.`,
       order: simulatedOrder
     };
   }
@@ -453,13 +470,15 @@ export const estimateCharges = async (type, qty, price) => {
     if (json.charges) return json.charges;
   } catch (err) {}
   
-  const turnover = (parseInt(qty, 10) || 1) * (parseFloat(price) || 100);
+  const numQty = parseInt(qty, 10) || 1;
+  const numPrice = parseFloat(price) || 100;
+  const turnover = numQty * numPrice;
   const brokerage = Math.min(20, turnover * 0.0003);
   const stt = turnover * 0.001;
-  const exchangeCharges = turnover * 0.0000345;
+  const exchangeCharges = turnover * 0.0000325;
   const gst = (brokerage + exchangeCharges) * 0.18;
   const sebiCharges = turnover * 0.000001;
-  const stampDuty = turnover * 0.00015;
+  const stampDuty = type === 'BUY' ? turnover * 0.00015 : 0;
   const total = brokerage + stt + exchangeCharges + gst + sebiCharges + stampDuty;
   return {
     turnover: parseFloat(turnover.toFixed(2)),
@@ -470,7 +489,8 @@ export const estimateCharges = async (type, qty, price) => {
     sebiCharges: parseFloat(sebiCharges.toFixed(2)),
     stampDuty: parseFloat(stampDuty.toFixed(2)),
     totalCharges: parseFloat(total.toFixed(2)),
-    breakeven: parseFloat((total / (parseInt(qty, 10) || 1)).toFixed(2))
+    estimatedTotalAmount: parseFloat((type === 'BUY' ? turnover + total : turnover - total).toFixed(2)),
+    breakeven: parseFloat((total / numQty).toFixed(2))
   };
 };
 
@@ -890,14 +910,57 @@ export const fetchSipTransactions = async (id) => {
 // 4. UNIFIED PORTFOLIO & NEWS APIS
 // ==========================================
 export const fetchUnifiedPortfolio = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/portfolio/unified`, {
-      headers: getHeaders()
-    });
-    const json = await handleResponse(res);
-    if (json.portfolio) return json.portfolio;
-  } catch (err) {
-    console.warn('Backend unified portfolio unavailable, using fallback:', err.message);
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/portfolio/unified`, {
+        headers: getHeaders()
+      });
+      const json = await handleResponse(res);
+      if (json.portfolio) return json.portfolio;
+    } catch (err) {
+      console.warn('Backend unified portfolio unavailable, using fallback:', err.message);
+    }
+  } else {
+    try {
+      const storedGuest = localStorage.getItem('guestPortfolio');
+      if (storedGuest) {
+        const guest = JSON.parse(storedGuest);
+        const holdings = (guest.holdings || []).map((h) => ({
+          symbol: h.symbol,
+          qty: h.qty,
+          avgPrice: h.avgPrice,
+          currentPrice: h.currentPrice || h.avgPrice,
+          invested: h.qty * h.avgPrice,
+          currentValue: h.currentValue || h.qty * h.avgPrice,
+          pnl: h.pnl || 0,
+          pnlPercent: h.pnlPercent || 0,
+          dayChange: 0
+        }));
+        const invested = holdings.reduce((s, h) => s + h.invested, 0);
+        const current = holdings.reduce((s, h) => s + h.currentValue, 0);
+        const cash = guest.profile?.availableBalance ?? USER_PORTFOLIO.profile.availableBalance;
+        return {
+          ...USER_PORTFOLIO,
+          profile: {
+            ...USER_PORTFOLIO.profile,
+            name: guest.profile?.name || 'Guest Trader (Paper)',
+            availableBalance: cash,
+            totalInvestment: parseFloat(invested.toFixed(2)),
+            currentAssetsValue: parseFloat(current.toFixed(2)),
+            totalNetWorth: parseFloat((cash + current).toFixed(2)),
+            overallProfit: parseFloat((current - invested).toFixed(2)),
+            overallProfitPercent: invested > 0 ? parseFloat((((current - invested) / invested) * 100).toFixed(2)) : 0
+          },
+          stockMetrics: {
+            invested: parseFloat(invested.toFixed(2)),
+            current: parseFloat(current.toFixed(2)),
+            pnl: parseFloat((current - invested).toFixed(2)),
+            holdings
+          }
+        };
+      }
+    } catch {}
   }
   return USER_PORTFOLIO;
 };
