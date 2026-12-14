@@ -327,11 +327,9 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
               </span>
             )}
           </div>
-          <h1 className="text-xl md:text-2xl font-black text-white mt-2">
-            Wallet, Bank Accounts &amp; <span className="text-cyan-400">Real Broker API</span>
-          </h1>
+          
           <p className="text-xs text-slate-400 mt-1">
-            Add funds via Razorpay UPI/Cards, withdraw to your linked bank account, or connect Zerodha / DhanHQ / Upstox / Angel One for real NSE/BSE execution.
+            Add funds via Razorpay UPI/Cards, withdraw to your linked bank account.
           </p>
         </div>
 
