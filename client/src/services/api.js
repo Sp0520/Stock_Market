@@ -106,6 +106,28 @@ const handleResponse = async (res) => {
   return json;
 };
 
+const isNetworkError = (err) =>
+  err instanceof TypeError ||
+  /Failed to fetch|NetworkError|Load failed/i.test(err?.message || '');
+
+const syncGuestPortfolioBalance = (availableBalance) => {
+  try {
+    const gp = JSON.parse(localStorage.getItem('guestPortfolio') || 'null');
+    if (gp?.profile) {
+      gp.profile.availableBalance = availableBalance;
+      localStorage.setItem('guestPortfolio', JSON.stringify(gp));
+    }
+  } catch {}
+};
+
+export const fetchCurrentAuthUser = async () => {
+  const res = await fetch(`${API_BASE_URL}/auth/me`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.user || null;
+};
+
 export const loginUser = async (email, password) => {
   try {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
@@ -115,7 +137,10 @@ export const loginUser = async (email, password) => {
     });
     return await handleResponse(res);
   } catch (err) {
-    // If backend is unavailable, simulate fallback demo login
+    if (!isNetworkError(err)) {
+      throw err;
+    }
+    // If backend is unreachable, simulate fallback demo login (strictly non-admin user)
     console.warn("Backend auth unavailable, using offline mode:", err.message);
     const mockUser = {
       id: 1,
@@ -426,10 +451,7 @@ export const placeOrder = async (symbol, type, orderCategory, qty, price) => {
     }
     return json;
   } catch (err) {
-    const isNetworkError =
-      err instanceof TypeError ||
-      /Failed to fetch|NetworkError|Load failed/i.test(err?.message || '');
-    if (!isNetworkError) {
+    if (!isNetworkError(err)) {
       throw err;
     }
 
@@ -555,6 +577,7 @@ export const addFunds = async (amount, method) => {
     });
     return await handleResponse(res);
   } catch (err) {
+    if (!isNetworkError(err)) throw err;
     console.warn("Backend unavailable, simulating fund deposit:", err.message);
     return {
       success: true,
@@ -573,6 +596,7 @@ export const withdrawFunds = async (amount) => {
     });
     return await handleResponse(res);
   } catch (err) {
+    if (!isNetworkError(err)) throw err;
     return {
       success: true,
       message: `Withdrawal request for ₹${amount} initiated to registered bank account.`
@@ -1021,111 +1045,71 @@ export const fetchTransactions = async () => {
 
 // Admin endpoints
 export const fetchAdminStats = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/stats`, {
-      headers: getHeaders()
-    });
-    const json = await handleResponse(res);
-    if (json.stats) return json.stats;
-  } catch (err) {}
-  return {
-    totalUsers: 1,
-    totalOrders: 6,
-    totalSIPs: 2,
-    totalIPOs: 1,
-    totalTurnover: 425000.00,
-    activeIposCount: INDIAN_IPOS.filter(i => i.status === 'OPEN').length,
-    listedIposCount: INDIAN_IPOS.filter(i => i.status === 'LISTED').length,
-    totalMutualFundsCount: MUTUAL_FUNDS.length,
-    systemHealth: "100% OPERATIONAL (Resilient Mode)"
-  };
+  const res = await fetch(`${API_BASE_URL}/admin/stats`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.stats;
 };
 
 export const fetchAdminUsers = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/users`, {
-      headers: getHeaders()
-    });
-    const json = await handleResponse(res);
-    if (json.data) return json.data;
-  } catch (err) {}
-  return [
-    { id: 1, firstname: "Demo", lastname: "Investor", email: "investor@finnexa.in", mobile_number: "+91 9876543210", available_balance: 125000, holdingsCount: 3, sipCount: 2, ipoCount: 1 }
-  ];
+  const res = await fetch(`${API_BASE_URL}/admin/users`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.data || [];
 };
 
 export const updateUserBalance = async (userId, amount) => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/balance`, {
-      method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify({ amount })
-    });
-    return await handleResponse(res);
-  } catch (err) {
-    return { success: true, message: `Updated balance to ₹${amount}`, balance: parseFloat(amount) };
-  }
+  const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/balance`, {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify({ amount })
+  });
+  return await handleResponse(res);
 };
 
 export const createAdminIpo = async (ipoData) => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/ipos`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(ipoData)
-    });
-    return await handleResponse(res);
-  } catch (err) {
-    return { success: true, message: "New IPO added successfully (Local)", ipo: ipoData };
-  }
+  const res = await fetch(`${API_BASE_URL}/admin/ipos`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(ipoData)
+  });
+  return await handleResponse(res);
 };
 
 export const updateAdminIpo = async (ipoId, ipoData) => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/ipos/${ipoId}`, {
-      method: 'PUT',
-      headers: getHeaders(),
-      body: JSON.stringify(ipoData)
-    });
-    return await handleResponse(res);
-  } catch (err) {
-    return { success: true, message: "IPO updated successfully (Local)", ipo: ipoData };
-  }
+  const res = await fetch(`${API_BASE_URL}/admin/ipos/${ipoId}`, {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify(ipoData)
+  });
+  return await handleResponse(res);
 };
 
 export const fetchAdminOrders = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/orders`, {
-      headers: getHeaders()
-    });
-    const json = await handleResponse(res);
-    if (json.data) return json.data;
-  } catch (err) {}
-  return [];
+  const res = await fetch(`${API_BASE_URL}/admin/orders`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.data || [];
 };
 
 export const fetchAnnouncements = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/announcements`);
-    const json = await handleResponse(res);
-    if (json.data) return json.data;
-  } catch (err) {}
-  return [
-    { id: 1, title: 'NSE & BSE Special Trading Session', category: 'MARKET_ALERT', message: 'Special live trading session scheduled this Saturday for Disaster Recovery site switch.', severity: 'INFO', date: 'Today' }
-  ];
+  const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.data || [];
 };
 
 export const createAnnouncement = async (annData) => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
-      method: 'POST',
-      headers: getHeaders(),
-      body: JSON.stringify(annData)
-    });
-    return await handleResponse(res);
-  } catch (err) {
-    return { success: true, message: "Announcement published (Local)", announcement: annData };
-  }
+  const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(annData)
+  });
+  return await handleResponse(res);
 };
 
 // === FUTURES & OPTIONS (F&O) ===
@@ -1474,7 +1458,7 @@ export const verifyRazorpayDeposit = async (payload) => {
       });
       return await handleResponse(res);
     } catch (err) {
-      if (err.message && err.message.includes('verification failed')) throw err;
+      if (!isNetworkError(err)) throw err;
     }
   }
 
@@ -1491,6 +1475,7 @@ export const verifyRazorpayDeposit = async (payload) => {
     status: 'COMPLETED'
   });
   localStorage.setItem('guestBankState', JSON.stringify(guestBank));
+  syncGuestPortfolioBalance(guestBank.availableBalance);
   return {
     success: true,
     message: `₹${numAmt.toLocaleString('en-IN')} added via ${payload.method || 'Razorpay UPI'} (Sandbox).`,
@@ -1509,7 +1494,7 @@ export const withdrawToBank = async ({ amount, bankAccountId, bankLabel }) => {
       });
       return await handleResponse(res);
     } catch (err) {
-      if (err.message && err.message.includes('Insufficient')) throw err;
+      if (!isNetworkError(err)) throw err;
     }
   }
 
@@ -1529,6 +1514,7 @@ export const withdrawToBank = async ({ amount, bankAccountId, bankLabel }) => {
     status: 'COMPLETED'
   });
   localStorage.setItem('guestBankState', JSON.stringify(guestBank));
+  syncGuestPortfolioBalance(guestBank.availableBalance);
   return {
     success: true,
     message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${bankLabel || 'Linked Bank'} (Sandbox).`,

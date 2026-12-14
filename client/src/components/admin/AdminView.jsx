@@ -10,13 +10,14 @@ import {
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 
-export const AdminView = () => {
+export const AdminView = ({ currentUser }) => {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [ipos, setIpos] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
   const [activeTab, setActiveTab] = useState('STATS'); // STATS, USERS, IPOS, ORDERS, ANNOUNCEMENTS
 
   // Adjust User Balance Modal
@@ -55,11 +56,12 @@ export const AdminView = () => {
   const loadAdminData = async () => {
     try {
       setLoading(true);
+      setAuthError(null);
       const [sData, uData, oData, aData, iData] = await Promise.all([
-        fetchAdminStats().catch(() => null),
-        fetchAdminUsers().catch(() => []),
-        fetchAdminOrders().catch(() => []),
-        fetchAnnouncements().catch(() => []),
+        fetchAdminStats(),
+        fetchAdminUsers(),
+        fetchAdminOrders(),
+        fetchAnnouncements(),
         fetchIpos('ALL').catch(() => [])
       ]);
       setStats(sData);
@@ -69,14 +71,20 @@ export const AdminView = () => {
       setIpos(iData || []);
     } catch (err) {
       console.error("Admin data loading failed:", err);
+      setAuthError(err.message || 'Admin access denied');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadAdminData();
-  }, []);
+    if (String(currentUser?.role || '').toLowerCase() === 'admin') {
+      loadAdminData();
+    } else {
+      setAuthError('Restricted: Only the authorized administrator can view this panel.');
+      setLoading(false);
+    }
+  }, [currentUser]);
 
   const handleUpdateBalance = async (e) => {
     e.preventDefault();
@@ -126,6 +134,16 @@ export const AdminView = () => {
       alert("Failed publishing announcement: " + err.message);
     }
   };
+
+  if (authError) {
+    return (
+      <div className="max-w-xl mx-auto mt-12 glass-card p-8 rounded-3xl border border-rose-500/30 bg-rose-950/20 text-center space-y-3">
+        <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
+        <h2 className="text-lg font-bold text-white">Administrator Access Only</h2>
+        <p className="text-xs text-rose-300">{authError}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16">

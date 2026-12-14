@@ -29,17 +29,14 @@ const PRIMARY_NAV_ITEMS = [
   { id: 'orders', label: 'Orders' },
 ];
 
-const MORE_NAV_ITEMS = [
+const BASE_MORE_NAV_ITEMS = [
   { id: 'ipo', label: 'IPO' },
   { id: 'mutual-funds', label: 'Mutual Funds' },
   { id: 'sip', label: 'SIP' },
   { id: 'watchlist', label: 'Watchlist' },
   { id: 'calculators', label: 'Calculators' },
   { id: 'news', label: 'News' },
-  { id: 'admin', label: 'Admin' },
 ];
-
-const ALL_NAV_ITEMS = [...PRIMARY_NAV_ITEMS, ...MORE_NAV_ITEMS];
 
 export const FinanceHubNavbar = ({
   activeTab,
@@ -182,13 +179,19 @@ export const FinanceHubNavbar = ({
     setMobileMenuOpen(false);
   };
 
+  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+  const moreNavItems = isAdmin
+    ? [...BASE_MORE_NAV_ITEMS, { id: 'admin', label: 'Admin' }]
+    : BASE_MORE_NAV_ITEMS;
+  const allNavItems = [...PRIMARY_NAV_ITEMS, ...moreNavItems];
+
   const matchingNonStocks = NON_STOCK_SEARCH_ITEMS.filter(
     (s) =>
       s.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
       s.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
   const combinedResults = [...stockSearchResults, ...matchingNonStocks];
-  const isMoreTabActive = MORE_NAV_ITEMS.some((item) => item.id === activeTab);
+  const isMoreTabActive = moreNavItems.some((item) => item.id === activeTab);
 
   const renderSearchResults = (maxHeightClass) => (
     <div
@@ -315,7 +318,7 @@ export const FinanceHubNavbar = ({
 
             {moreOpen && (
               <div className="absolute right-0 top-full mt-2 w-48 glass-panel border border-white/15 rounded-2xl p-1.5 shadow-2xl z-50">
-                {MORE_NAV_ITEMS.map((item) => (
+                {moreNavItems.map((item) => (
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.id)}
@@ -451,7 +454,7 @@ export const FinanceHubNavbar = ({
 
           {/* Navigation Links Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-bold">
-            {ALL_NAV_ITEMS.map((item) => (
+            {allNavItems.map((item) => (
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}

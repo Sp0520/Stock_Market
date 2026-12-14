@@ -133,7 +133,7 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
                 setBalance(verifyRes.availableBalance);
                 setNotice({ type: 'success', text: verifyRes.message });
                 await loadAll();
-                if (onBalanceUpdated) onBalanceUpdated();
+                if (onBalanceUpdated) onBalanceUpdated({ updatedBalance: verifyRes.availableBalance });
               } catch (err) {
                 setNotice({ type: 'error', text: err.message });
               }
@@ -170,7 +170,7 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
       setBalance(verifyRes.availableBalance);
       setNotice({ type: 'success', text: verifyRes.message });
       await loadAll();
-      if (onBalanceUpdated) onBalanceUpdated();
+      if (onBalanceUpdated) onBalanceUpdated({ updatedBalance: verifyRes.availableBalance });
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
     } finally {
@@ -197,7 +197,7 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
       setBalance(res.availableBalance);
       setNotice({ type: 'success', text: res.message });
       await loadAll();
-      if (onBalanceUpdated) onBalanceUpdated();
+      if (onBalanceUpdated) onBalanceUpdated({ updatedBalance: res.availableBalance });
     } catch (err) {
       setNotice({ type: 'error', text: err.message || 'Withdrawal failed.' });
     } finally {
@@ -328,7 +328,7 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
             )}
           </div>
           <h1 className="text-xl md:text-2xl font-black text-white mt-2">
-            Wallet, Bank Accounts ; <span className="text-cyan-400"></span>
+            Wallet, Bank Accounts &amp; <span className="text-cyan-400">Live Broker</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             Add funds via Razorpay UPI/Cards, withdraw to your linked bank account.

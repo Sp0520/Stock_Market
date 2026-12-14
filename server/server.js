@@ -103,6 +103,29 @@ app.use(express.json());
 
 const JWT_SECRET = process.env.JWT_SECRET || 'indian_stock_market_jwt_secret_key_2026';
 
+// Exclusive Platform Administrator Account (single owner-only admin ID)
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@finnexa.in').trim().toLowerCase();
+const ADMIN_MOBILE = (process.env.ADMIN_MOBILE || '9000000001').trim();
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+const ADMIN_PASSWORD_HASH = bcrypt.hashSync(ADMIN_PASSWORD, 10);
+const ADMIN_ACCOUNT = {
+  id: 9001,
+  firstname: 'Sneh',
+  lastname: 'Admin',
+  email: ADMIN_EMAIL,
+  role: 'admin',
+  password: ADMIN_PASSWORD_HASH,
+  mobile: ADMIN_MOBILE,
+  pan: 'ADMIN0001A',
+  address: 'FinNexa Platform HQ, BKC, Mumbai - 400051',
+  availableBalance: 500000.00
+};
+
+const isAdminIdentifier = (identifier) => {
+  const normalized = String(identifier || '').trim().toLowerCase();
+  return normalized === ADMIN_ACCOUNT.email || normalized === ADMIN_ACCOUNT.mobile;
+};
+
 // Global In-Memory Fallback Store (for Sandbox deployments where MySQL is not connected)
 // Global In-Memory Fallback Store (for Sandbox deployments where MySQL is not connected)
 const IN_MEMORY_USERS = [];
@@ -125,19 +148,21 @@ const findUserHolding = (holdings, cleanedSymbol) => {
 };
 
 const getUserSessionData = (userId) => {
-  let user = IN_MEMORY_USERS.find(u => u.id === parseInt(userId, 10));
+  const parsedId = parseInt(userId, 10) || 1;
+  let user = IN_MEMORY_USERS.find(u => u.id === parsedId);
   if (!user) {
+    const isAdminSession = parsedId === ADMIN_ACCOUNT.id;
     user = {
-      id: parseInt(userId, 10) || 1,
-      firstname: "Rahul",
-      lastname: "Sharma",
-      email: "rahul.sharma@investor.in",
-      role: "admin", // Admin privilege enabled for platform testing
-      password: "",
-      mobile: "9876543210",
-      pan: "ABCDE1234F",
-      address: "A-404, Tech Park Heights, BKC, Mumbai - 400051",
-      availableBalance: 125000.00,
+      id: parsedId,
+      firstname: isAdminSession ? ADMIN_ACCOUNT.firstname : "Rahul",
+      lastname: isAdminSession ? ADMIN_ACCOUNT.lastname : "Sharma",
+      email: isAdminSession ? ADMIN_ACCOUNT.email : "rahul.sharma@investor.in",
+      role: isAdminSession ? "admin" : "user",
+      password: isAdminSession ? ADMIN_ACCOUNT.password : "",
+      mobile: isAdminSession ? ADMIN_ACCOUNT.mobile : "9876543210",
+      pan: isAdminSession ? ADMIN_ACCOUNT.pan : "ABCDE1234F",
+      address: isAdminSession ? ADMIN_ACCOUNT.address : "A-404, Tech Park Heights, BKC, Mumbai - 400051",
+      availableBalance: isAdminSession ? ADMIN_ACCOUNT.availableBalance : 125000.00,
       holdings: [
         { stock_name: "TCS.NS", symbol: "TCS.NS", purchase_price: 3550.00, avgPrice: 3550.00, qty: 120, investmentValue: 426000.00, status: 1 },
         { stock_name: "RELIANCE.NS", symbol: "RELIANCE.NS", purchase_price: 2820.00, avgPrice: 2820.00, qty: 85, investmentValue: 239700.00, status: 1 },
@@ -257,6 +282,34 @@ const getUserSessionData = (userId) => {
   return user;
 };
 
+const syncUserBalanceAndTxnsFromDb = async (userId) => {
+  const user = getUserSessionData(userId);
+  try {
+    const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+    if (userRows && userRows[0]) {
+      user.availableBalance = parseFloat(userRows[0].available_balance);
+      const [txnRows] = await db.query(
+        "SELECT id, payment_date, payment_id, description, status, debit, credit FROM users_transaction WHERE user_id=? ORDER BY payment_date DESC, id DESC LIMIT 50",
+        [userId]
+      );
+      if (Array.isArray(txnRows)) {
+        user.transactions = txnRows.map((t) => ({
+          id: t.payment_id || t.id,
+          payment_date: t.payment_date ? new Date(t.payment_date).toISOString() : new Date().toISOString(),
+          payment_id: t.payment_id,
+          description: t.description,
+          status: t.status || 'COMPLETED',
+          debit: parseFloat(t.debit) || 0,
+          credit: parseFloat(t.credit) || 0
+        }));
+      }
+    }
+  } catch (err) {
+    // DB unavailable or unseeded; keep in-memory session state
+  }
+  return user;
+};
+
 // Middleware to verify JWT token
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization'];
@@ -268,6 +321,21 @@ const authenticateToken = (req, res, next) => {
     req.user = decoded;
     next();
   });
+};
+
+// Middleware to restrict routes exclusively to the platform administrator
+const requireAdmin = (req, res, next) => {
+  if (
+    !req.user ||
+    String(req.user.role || '').toLowerCase() !== 'admin' ||
+    String(req.user.email || '').trim().toLowerCase() !== ADMIN_ACCOUNT.email
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: "Forbidden: Admin access is restricted to the platform administrator only."
+    });
+  }
+  next();
 };
 
 // Middleware to optionally capture token (for endpoints that can be public or private)
@@ -481,6 +549,15 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 
   try {
+    // Prevent anyone from registering with the reserved Admin ID, mobile, or PAN
+    if (
+      isAdminIdentifier(email) ||
+      isAdminIdentifier(mobile_number) ||
+      String(pan_number || '').trim().toUpperCase() === ADMIN_ACCOUNT.pan
+    ) {
+      return res.status(403).json({ success: false, message: "This account identifier is reserved for platform administration." });
+    }
+
     // Check duplicates
     let userExists = false;
     let existingUser = null;
@@ -532,6 +609,7 @@ app.post('/api/auth/signup', async (req, res) => {
         firstname,
         lastname,
         email,
+        role: 'user',
         password: hashedPassword,
         mobile: mobile_number,
         pan: pan_number,
@@ -547,15 +625,18 @@ app.post('/api/auth/signup', async (req, res) => {
       IN_MEMORY_USERS.push(newUser);
     }
 
-    const token = jwt.sign({ id: userId, email: email, name: `${firstname} ${lastname}` }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ id: userId, email: email, name: `${firstname} ${lastname}`, role: 'user' }, JWT_SECRET, { expiresIn: '7d' });
 
     return res.json({
       success: true,
       token,
       user: {
         id: userId,
+        firstname,
+        lastname,
         name: `${firstname} ${lastname}`,
         email,
+        role: 'user',
         mobile: mobile_number,
         pan: pan_number,
         address,
@@ -577,11 +658,48 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   try {
+    const loginIdentifier = String(email).trim();
+
+    // Exclusive Admin Login Path (cannot be bypassed by sandbox auto-creation)
+    if (isAdminIdentifier(loginIdentifier)) {
+      if (!bcrypt.compareSync(password, ADMIN_ACCOUNT.password)) {
+        return res.status(401).json({ success: false, message: "Invalid admin password" });
+      }
+      const adminSession = getUserSessionData(ADMIN_ACCOUNT.id);
+      const token = jwt.sign(
+        {
+          id: ADMIN_ACCOUNT.id,
+          email: ADMIN_ACCOUNT.email,
+          name: `${ADMIN_ACCOUNT.firstname} ${ADMIN_ACCOUNT.lastname}`,
+          role: 'admin'
+        },
+        JWT_SECRET,
+        { expiresIn: '7d' }
+      );
+      return res.json({
+        success: true,
+        token,
+        user: {
+          id: ADMIN_ACCOUNT.id,
+          firstname: ADMIN_ACCOUNT.firstname,
+          lastname: ADMIN_ACCOUNT.lastname,
+          name: `${ADMIN_ACCOUNT.firstname} ${ADMIN_ACCOUNT.lastname}`,
+          email: ADMIN_ACCOUNT.email,
+          role: 'admin',
+          mobile: ADMIN_ACCOUNT.mobile,
+          pan: ADMIN_ACCOUNT.pan,
+          address: ADMIN_ACCOUNT.address,
+          kycStatus: "VERIFIED",
+          availableBalance: adminSession.availableBalance
+        }
+      });
+    }
+
     let user = null;
     try {
       const [rows] = await db.query(
         "SELECT * FROM users WHERE email=? OR mobile_number=?", 
-        [email, email]
+        [loginIdentifier, loginIdentifier]
       );
       if (rows.length > 0) {
         const dbUser = rows[0];
@@ -590,6 +708,7 @@ app.post('/api/auth/login', async (req, res) => {
           firstname: dbUser.firstname,
           lastname: dbUser.lastname,
           email: dbUser.email,
+          role: 'user',
           password: dbUser.password,
           mobile: dbUser.mobile_number,
           pan: dbUser.PANCARD_number,
@@ -599,20 +718,21 @@ app.post('/api/auth/login', async (req, res) => {
       }
     } catch (dbErr) {
       console.warn("MySQL login query failed, checking in-memory users:", dbErr.message);
-      const memUser = IN_MEMORY_USERS.find(u => u.email === email || u.mobile === email);
+      const memUser = IN_MEMORY_USERS.find(u => u.email === loginIdentifier || u.mobile === loginIdentifier);
       if (memUser) {
         user = memUser;
       }
     }
 
     if (!user) {
-      // Dynamic profile generation so ANY username/password works in Sandbox mode!
+      // Dynamic profile generation so non-admin user/password works in Sandbox mode
       console.warn("User not found, generating temporary session user for sandbox testing...");
       user = {
-        id: Math.floor(1000 + Math.random() * 9000),
-        firstname: email.split('@')[0],
+        id: Math.floor(1000 + Math.random() * 8000),
+        firstname: loginIdentifier.split('@')[0],
         lastname: "Investor",
-        email: email,
+        email: loginIdentifier,
+        role: 'user',
         password: bcrypt.hashSync(password, 10), 
         mobile: "9876543210",
         pan: "ABCDE1234F",
@@ -632,15 +752,23 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid password" });
     }
 
-    const token = jwt.sign({ id: user.id, email: user.email, name: `${user.firstname} ${user.lastname}` }, JWT_SECRET, { expiresIn: '7d' });
+    const userRole = 'user';
+    const token = jwt.sign(
+      { id: user.id, email: user.email, name: `${user.firstname} ${user.lastname}`, role: userRole },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     return res.json({
       success: true,
       token,
       user: {
         id: user.id,
+        firstname: user.firstname,
+        lastname: user.lastname,
         name: `${user.firstname} ${user.lastname}`,
         email: user.email,
+        role: userRole,
         mobile: user.mobile,
         pan: user.pan,
         address: user.address,
@@ -652,6 +780,21 @@ app.post('/api/auth/login', async (req, res) => {
     console.error("Login Error:", err);
     return res.status(500).json({ success: false, message: "Login failed due to internal error." });
   }
+});
+
+app.get('/api/auth/me', authenticateToken, (req, res) => {
+  const isAdmin =
+    String(req.user?.role || '').toLowerCase() === 'admin' &&
+    String(req.user?.email || '').trim().toLowerCase() === ADMIN_ACCOUNT.email;
+  res.json({
+    success: true,
+    user: {
+      id: req.user.id,
+      email: req.user.email,
+      name: req.user.name,
+      role: isAdmin ? 'admin' : 'user'
+    }
+  });
 });
 
 // === INDICES ===
@@ -1640,41 +1783,41 @@ app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
   
   if (!numAmt || numAmt <= 0) return res.status(400).json({ success: false, message: "Amount must be greater than 0" });
 
+  const user = getUserSessionData(userId);
+  const txnId = `DEP_${Math.floor(10000 + Math.random() * 90000)}`;
+  let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
+
   try {
     await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
     await db.query(
       "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-      [numAmt, `DEP_${Math.floor(10000 + Math.random() * 90000)}`, `Deposit via ${method || 'UPI'}`, userId]
+      [numAmt, txnId, `Deposit via ${method || 'UPI'}`, userId]
     );
 
     const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    res.json({
-      success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} added to wallet successfully.`,
-      availableBalance: parseFloat(rows[0].available_balance)
-    });
+    if (rows && rows[0]) {
+      finalBalance = parseFloat(rows[0].available_balance);
+    }
   } catch (err) {
     console.warn("Funds deposit DB update failed, executing in-memory fallback:", err.message);
-    const user = getUserSessionData(userId);
-    user.availableBalance += numAmt;
-
-    const txnId = `DEP_${Math.floor(10000 + Math.random() * 90000)}`;
-    user.transactions.unshift({
-      id: txnId,
-      payment_date: new Date().toISOString(),
-      payment_id: txnId,
-      description: `Deposit via ${method || 'UPI'} (Sandbox)`,
-      status: "COMPLETED",
-      debit: 0,
-      credit: numAmt
-    });
-
-    res.json({
-      success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} added to wallet successfully (Sandbox).`,
-      availableBalance: user.availableBalance
-    });
   }
+
+  user.availableBalance = finalBalance;
+  user.transactions.unshift({
+    id: txnId,
+    payment_date: new Date().toISOString(),
+    payment_id: txnId,
+    description: `Deposit via ${method || 'UPI'}`,
+    status: "COMPLETED",
+    debit: 0,
+    credit: numAmt
+  });
+
+  res.json({
+    success: true,
+    message: `₹${numAmt.toLocaleString('en-IN')} added to wallet successfully.`,
+    availableBalance: user.availableBalance
+  });
 });
 
 app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
@@ -1687,52 +1830,60 @@ app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
   const user = getUserSessionData(userId);
   const selectedBank = (user.bankAccounts || []).find(b => b.id === bankAccountId) || (user.bankAccounts || []).find(b => b.isPrimary);
   const targetLabel = bankLabel || (selectedBank ? `${selectedBank.bankName} (${selectedBank.maskedAccount})` : "Linked Bank Account");
+  const txnId = `WIT_${Math.floor(10000 + Math.random() * 90000)}`;
+
+  let finalBalance = null;
+  let dbInsufficient = false;
 
   try {
     const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    const balance = parseFloat(userRows[0].available_balance);
-
-    if (balance < numAmt) {
-      return res.status(400).json({ success: false, message: "Insufficient balance for withdrawal" });
+    if (userRows && userRows[0]) {
+      const dbBalance = parseFloat(userRows[0].available_balance);
+      if (dbBalance < numAmt) {
+        dbInsufficient = true;
+      } else {
+        await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
+        await db.query(
+          "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+          [numAmt, txnId, `IMPS Withdrawal to ${targetLabel}`, userId]
+        );
+        const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+        if (rows && rows[0]) {
+          finalBalance = parseFloat(rows[0].available_balance);
+        }
+      }
     }
-
-    await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
-    await db.query(
-      "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-      [numAmt, `WIT_${Math.floor(10000 + Math.random() * 90000)}`, `Withdrawal to ${targetLabel}`, userId]
-    );
-
-    const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    res.json({
-      success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${targetLabel}.`,
-      availableBalance: parseFloat(rows[0].available_balance)
-    });
   } catch (err) {
     console.warn("Funds withdrawal DB update failed, executing in-memory fallback:", err.message);
+  }
 
+  if (dbInsufficient) {
+    return res.status(400).json({ success: false, message: "Insufficient balance for withdrawal." });
+  }
+
+  if (finalBalance === null) {
     if (user.availableBalance < numAmt) {
       return res.status(400).json({ success: false, message: "Insufficient balance for withdrawal." });
     }
-
-    user.availableBalance -= numAmt;
-    const txnId = `WIT_${Math.floor(10000 + Math.random() * 90000)}`;
-    user.transactions.unshift({
-      id: txnId,
-      payment_date: new Date().toISOString(),
-      payment_id: txnId,
-      description: `IMPS Withdrawal to ${targetLabel} (Sandbox)`,
-      status: "COMPLETED",
-      debit: numAmt,
-      credit: 0
-    });
-
-    res.json({
-      success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${targetLabel} (Sandbox).`,
-      availableBalance: user.availableBalance
-    });
+    finalBalance = parseFloat((user.availableBalance - numAmt).toFixed(2));
   }
+
+  user.availableBalance = finalBalance;
+  user.transactions.unshift({
+    id: txnId,
+    payment_date: new Date().toISOString(),
+    payment_id: txnId,
+    description: `IMPS Withdrawal to ${targetLabel}`,
+    status: "COMPLETED",
+    debit: numAmt,
+    credit: 0
+  });
+
+  return res.json({
+    success: true,
+    message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${targetLabel}.`,
+    availableBalance: user.availableBalance
+  });
 });
 
 // ============================================================
@@ -2215,7 +2366,7 @@ app.get('/api/sip/:id/transactions', authenticateToken, (req, res) => {
 // ============================================================
 app.get('/api/portfolio/unified', authenticateToken, async (req, res) => {
   const userId = req.user.id;
-  const user = getUserSessionData(userId);
+  const user = await syncUserBalanceAndTxnsFromDb(userId);
 
   // 1. Stock holdings valuation
   let stockInvested = 0;
@@ -2339,9 +2490,9 @@ app.get('/api/news/live', async (req, res) => {
 });
 
 // ============================================================
-// 6. ADMIN PANEL ENDPOINTS
+// 6. ADMIN PANEL ENDPOINTS (EXCLUSIVE ADMIN ACCESS ONLY)
 // ============================================================
-app.get('/api/admin/stats', authenticateToken, (req, res) => {
+app.get('/api/admin/stats', authenticateToken, requireAdmin, (req, res) => {
   let totalUsers = Math.max(1, IN_MEMORY_USERS.length);
   let totalOrders = 0;
   let totalSIPs = 0;
@@ -2371,7 +2522,7 @@ app.get('/api/admin/stats', authenticateToken, (req, res) => {
   });
 });
 
-app.get('/api/admin/users', authenticateToken, (req, res) => {
+app.get('/api/admin/users', authenticateToken, requireAdmin, (req, res) => {
   const usersList = IN_MEMORY_USERS.map(u => ({
     id: u.id,
     name: `${u.firstname} ${u.lastname}`,
@@ -2387,14 +2538,14 @@ app.get('/api/admin/users', authenticateToken, (req, res) => {
   res.json({ success: true, data: usersList });
 });
 
-app.put('/api/admin/users/:id/balance', authenticateToken, (req, res) => {
+app.put('/api/admin/users/:id/balance', authenticateToken, requireAdmin, (req, res) => {
   const { amount } = req.body;
   const user = getUserSessionData(req.params.id);
   user.availableBalance = parseFloat(amount) || user.availableBalance;
   res.json({ success: true, message: `Updated balance for ${user.firstname} to ₹${user.availableBalance}`, balance: user.availableBalance });
 });
 
-app.post('/api/admin/ipos', authenticateToken, (req, res) => {
+app.post('/api/admin/ipos', authenticateToken, requireAdmin, (req, res) => {
   const newIpo = {
     id: `ipo-${IN_MEMORY_IPOS.length + 1}`,
     ...req.body,
@@ -2404,14 +2555,14 @@ app.post('/api/admin/ipos', authenticateToken, (req, res) => {
   res.json({ success: true, message: "New IPO added successfully", ipo: newIpo });
 });
 
-app.put('/api/admin/ipos/:id', authenticateToken, (req, res) => {
+app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
   const index = IN_MEMORY_IPOS.findIndex(i => i.id === req.params.id);
   if (index === -1) return res.status(404).json({ success: false, message: "IPO not found" });
   IN_MEMORY_IPOS[index] = { ...IN_MEMORY_IPOS[index], ...req.body };
   res.json({ success: true, message: "IPO updated successfully", ipo: IN_MEMORY_IPOS[index] });
 });
 
-app.get('/api/admin/orders', authenticateToken, (req, res) => {
+app.get('/api/admin/orders', authenticateToken, requireAdmin, (req, res) => {
   const allOrders = [];
   IN_MEMORY_USERS.forEach(u => {
     (u.orders || []).forEach(o => {
@@ -2421,11 +2572,11 @@ app.get('/api/admin/orders', authenticateToken, (req, res) => {
   res.json({ success: true, data: allOrders });
 });
 
-app.get('/api/admin/announcements', (req, res) => {
+app.get('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
   res.json({ success: true, data: IN_MEMORY_ANNOUNCEMENTS });
 });
 
-app.post('/api/admin/announcements', authenticateToken, (req, res) => {
+app.post('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
   const { title, message, category = 'MARKET_ALERT', severity = 'INFO' } = req.body;
   const ann = {
     id: IN_MEMORY_ANNOUNCEMENTS.length + 1,
@@ -2456,7 +2607,7 @@ app.get('/api/ai/insights', optionalAuthenticateToken, async (req, res) => {
 });
 
 app.get('/api/transactions', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
+  const user = await syncUserBalanceAndTxnsFromDb(req.user.id);
   res.json({ success: true, data: user.transactions || [] });
 });
 
@@ -2726,8 +2877,8 @@ app.post('/api/fno/order', authenticateToken, async (req, res) => {
 // ============================================================
 // 9. LINKED BANK ACCOUNTS & RAZORPAY CHECKOUT
 // ============================================================
-app.get('/api/bank/accounts', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
+app.get('/api/bank/accounts', authenticateToken, async (req, res) => {
+  const user = await syncUserBalanceAndTxnsFromDb(req.user.id);
   res.json({
     success: true,
     availableBalance: user.availableBalance,
@@ -2819,17 +2970,22 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
   }
 
   const user = getUserSessionData(userId);
+  let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
   try {
     await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
     await db.query(
       "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
       [numAmt, razorpay_payment_id || `RZP_${Date.now()}`, `Deposit via ${method}`, userId]
     );
+    const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+    if (rows && rows[0]) {
+      finalBalance = parseFloat(rows[0].available_balance);
+    }
   } catch (err) {
     // fallback to in-memory session store
   }
 
-  user.availableBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
+  user.availableBalance = finalBalance;
   const txnId = razorpay_payment_id || `RZP_${Date.now()}`;
   user.transactions.unshift({
     id: txnId,

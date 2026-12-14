@@ -20,7 +20,7 @@ import { AdminView } from './components/admin/AdminView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
-import { fetchUnifiedPortfolio } from './services/api.js';
+import { fetchUnifiedPortfolio, fetchCurrentAuthUser } from './services/api.js';
 import { formatINR } from './utils/formatters.js';
 
 export function App() {
@@ -52,7 +52,7 @@ export function App() {
     allocation: []
   });
 
-  // Load user from storage on mount
+  // Load user from storage on mount and verify role from backend when available
   useEffect(() => {
     const token = localStorage.getItem('authToken');
     const storedUser = localStorage.getItem('currentUser');
@@ -60,9 +60,29 @@ export function App() {
       try {
         const parsed = JSON.parse(storedUser);
         setCurrentUser(parsed);
+        fetchCurrentAuthUser()
+          .then((verifiedUser) => {
+            if (verifiedUser) {
+              setCurrentUser((prev) => {
+                if (!prev) return null;
+                const synced = { ...prev, role: verifiedUser.role };
+                try { localStorage.setItem('currentUser', JSON.stringify(synced)); } catch {}
+                return synced;
+              });
+            }
+          })
+          .catch(() => {});
       } catch (e) {}
     }
   }, []);
+
+  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'admin') {
+      setActiveTab('dashboard');
+    }
+  }, [isAdmin, activeTab]);
 
   const loadPortfolio = async () => {
     const token = localStorage.getItem('authToken');
@@ -304,9 +324,9 @@ export function App() {
           <AiInsightsView />
         )}
 
-        {/* TAB 13: ADMIN PANEL */}
-        {activeTab === 'admin' && (
-          <AdminView />
+        {/* TAB 13: ADMIN PANEL (EXCLUSIVE ADMIN ONLY) */}
+        {activeTab === 'admin' && isAdmin && (
+          <AdminView currentUser={currentUser} />
         )}
 
         {/* TAB 14: USER PROFILE & KYC */}
@@ -348,12 +368,14 @@ export function App() {
                 </div>
 
                 <div className="col-span-1 md:col-span-2 pt-4 flex gap-3">
-                  <button
-                    onClick={() => setActiveTab('admin')}
-                    className="flex-1 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl"
-                  >
-                    Open Admin Control Center
-                  </button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => setActiveTab('admin')}
+                      className="flex-1 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl"
+                    >
+                      Open Admin Control Center
+                    </button>
+                  )}
                   <button 
                     onClick={handleLogOut}
                     className="flex-1 py-3 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-md shadow-rose-600/10 rounded-xl uppercase tracking-wider transition-all"
