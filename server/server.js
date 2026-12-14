@@ -26,6 +26,14 @@ const {
   calculateFnoCharges,
   getFallbackSpotPrice
 } = require('./services/fnoEngine');
+const {
+  SUPPORTED_BROKERS,
+  fetchBrokerFunds,
+  fetchBrokerHoldings,
+  placeBrokerOrder,
+  createRazorpayOrder,
+  verifyRazorpaySignature
+} = require('./services/brokerEngine');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -218,7 +226,20 @@ const getUserSessionData = (userId) => {
         { id: 2, symbol: "TCS.NS", exchange: "NSE", type: "BUY", order_category: "MARKET", qty: 120, price: 3550.00, status: "EXECUTED", time: new Date().toISOString(), executed_price: 3550.00, charges: 18.20 }
       ],
       fnoPositions: [],
-      fnoOrders: []
+      fnoOrders: [],
+      bankAccounts: [
+        {
+          id: 'BANK_DEFAULT_1',
+          accountHolder: 'Rahul Sharma',
+          bankName: 'HDFC Bank',
+          maskedAccount: 'XXXX-XXXX-4821',
+          ifsc: 'HDFC0000240',
+          isPrimary: true,
+          verified: true
+        }
+      ],
+      brokerSession: null,
+      tradingMode: 'PAPER'
     };
     IN_MEMORY_USERS.push(user);
   }
@@ -1615,10 +1636,14 @@ app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
 
 app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
   const userId = req.user.id;
-  const { amount } = req.body;
+  const { amount, bankAccountId, bankLabel } = req.body;
   const numAmt = parseFloat(amount);
 
   if (!numAmt || numAmt <= 0) return res.status(400).json({ success: false, message: "Amount must be greater than 0" });
+
+  const user = getUserSessionData(userId);
+  const selectedBank = (user.bankAccounts || []).find(b => b.id === bankAccountId) || (user.bankAccounts || []).find(b => b.isPrimary);
+  const targetLabel = bankLabel || (selectedBank ? `${selectedBank.bankName} (${selectedBank.maskedAccount})` : "Linked Bank Account");
 
   try {
     const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
@@ -1631,18 +1656,17 @@ app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
     await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
     await db.query(
       "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-      [numAmt, `WIT_${Math.floor(10000 + Math.random() * 90000)}`, "Withdrawal to linked Bank Account", userId]
+      [numAmt, `WIT_${Math.floor(10000 + Math.random() * 90000)}`, `Withdrawal to ${targetLabel}`, userId]
     );
 
     const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
     res.json({
       success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to bank.`,
+      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${targetLabel}.`,
       availableBalance: parseFloat(rows[0].available_balance)
     });
   } catch (err) {
     console.warn("Funds withdrawal DB update failed, executing in-memory fallback:", err.message);
-    const user = getUserSessionData(userId);
 
     if (user.availableBalance < numAmt) {
       return res.status(400).json({ success: false, message: "Insufficient balance for withdrawal." });
@@ -1654,7 +1678,7 @@ app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
       id: txnId,
       payment_date: new Date().toISOString(),
       payment_id: txnId,
-      description: "Withdrawal to linked Bank Account (Sandbox)",
+      description: `IMPS Withdrawal to ${targetLabel} (Sandbox)`,
       status: "COMPLETED",
       debit: numAmt,
       credit: 0
@@ -1662,7 +1686,7 @@ app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
 
     res.json({
       success: true,
-      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated successfully (Sandbox).`,
+      message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${targetLabel} (Sandbox).`,
       availableBalance: user.availableBalance
     });
   }
@@ -2651,6 +2675,288 @@ app.post('/api/fno/order', authenticateToken, async (req, res) => {
     updatedBalance: user.availableBalance,
     order: orderRecord
   });
+});
+
+// ============================================================
+// 9. LINKED BANK ACCOUNTS & RAZORPAY CHECKOUT
+// ============================================================
+app.get('/api/bank/accounts', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  res.json({
+    success: true,
+    availableBalance: user.availableBalance,
+    accounts: user.bankAccounts || [],
+    transactions: (user.transactions || []).slice(0, 20)
+  });
+});
+
+app.post('/api/bank/accounts', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  const { accountHolder, bankName, accountNumber, ifsc } = req.body;
+
+  if (!accountHolder || !bankName || !accountNumber || !ifsc) {
+    return res.status(400).json({ success: false, message: "All bank account fields are required." });
+  }
+
+  const cleanAcc = String(accountNumber).replace(/\s+/g, '');
+  if (!/^\d{8,18}$/.test(cleanAcc)) {
+    return res.status(400).json({ success: false, message: "Account number must be 8 to 18 digits." });
+  }
+
+  const cleanIfsc = String(ifsc).toUpperCase().trim();
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+    return res.status(400).json({ success: false, message: "Invalid IFSC code format (e.g. HDFC0000240)." });
+  }
+
+  if (!user.bankAccounts) user.bankAccounts = [];
+  user.bankAccounts.forEach(b => { b.isPrimary = false; });
+
+  const maskedAccount = `XXXX-XXXX-${cleanAcc.slice(-4)}`;
+  const newBank = {
+    id: `BANK_${Date.now()}`,
+    accountHolder: accountHolder.trim(),
+    bankName: bankName.trim(),
+    maskedAccount,
+    ifsc: cleanIfsc,
+    isPrimary: true,
+    verified: true
+  };
+  user.bankAccounts.unshift(newBank);
+
+  res.json({
+    success: true,
+    message: `Bank account ${newBank.bankName} (${maskedAccount}) linked & verified.`,
+    account: newBank,
+    accounts: user.bankAccounts
+  });
+});
+
+app.delete('/api/bank/accounts/:id', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  const id = req.params.id;
+  if (!user.bankAccounts) user.bankAccounts = [];
+  user.bankAccounts = user.bankAccounts.filter(b => b.id !== id);
+  if (user.bankAccounts.length > 0 && !user.bankAccounts.some(b => b.isPrimary)) {
+    user.bankAccounts[0].isPrimary = true;
+  }
+  res.json({ success: true, accounts: user.bankAccounts });
+});
+
+app.post('/api/razorpay/create-order', authenticateToken, async (req, res) => {
+  const numAmt = parseFloat(req.body.amount);
+  if (!numAmt || numAmt < 10) {
+    return res.status(400).json({ success: false, message: "Minimum Razorpay deposit is ₹10." });
+  }
+  try {
+    const data = await createRazorpayOrder({
+      amountInr: numAmt,
+      receipt: `finnexa_${req.user.id}_${Date.now()}`
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || "Unable to create Razorpay order." });
+  }
+});
+
+app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount, method = 'Razorpay UPI' } = req.body;
+  const numAmt = parseFloat(amount);
+
+  if (!numAmt || numAmt <= 0) {
+    return res.status(400).json({ success: false, message: "Valid deposit amount required." });
+  }
+
+  const isValid = verifyRazorpaySignature({ razorpay_order_id, razorpay_payment_id, razorpay_signature });
+  if (!isValid) {
+    return res.status(400).json({ success: false, message: "Razorpay signature verification failed." });
+  }
+
+  const user = getUserSessionData(userId);
+  try {
+    await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
+    await db.query(
+      "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+      [numAmt, razorpay_payment_id || `RZP_${Date.now()}`, `Deposit via ${method}`, userId]
+    );
+  } catch (err) {
+    // fallback to in-memory session store
+  }
+
+  user.availableBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
+  const txnId = razorpay_payment_id || `RZP_${Date.now()}`;
+  user.transactions.unshift({
+    id: txnId,
+    payment_date: new Date().toISOString(),
+    payment_id: txnId,
+    description: `Deposit via ${method} (${razorpay_order_id || 'Razorpay'})`,
+    status: 'COMPLETED',
+    debit: 0,
+    credit: numAmt
+  });
+
+  res.json({
+    success: true,
+    message: `₹${numAmt.toLocaleString('en-IN')} added via ${method}.`,
+    availableBalance: user.availableBalance
+  });
+});
+
+// ============================================================
+// 10. REAL BROKER API CONNECT (DHAN, UPSTOX, ZERODHA, ANGEL ONE)
+// ============================================================
+app.get('/api/broker/supported', (req, res) => {
+  res.json({ success: true, data: SUPPORTED_BROKERS });
+});
+
+app.get('/api/broker/status', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  const session = user.brokerSession;
+  res.json({
+    success: true,
+    tradingMode: user.tradingMode || 'PAPER',
+    connected: Boolean(session),
+    broker: session ? {
+      brokerId: session.brokerId,
+      brokerName: session.brokerName,
+      clientId: session.clientId || '',
+      connectedAt: session.connectedAt,
+      funds: session.lastFunds || null
+    } : null
+  });
+});
+
+app.post('/api/broker/connect', authenticateToken, async (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  const { brokerId, clientId = '', apiKey = '', accessToken = '' } = req.body;
+  const upperBroker = (brokerId || '').toUpperCase().trim();
+  const brokerMeta = SUPPORTED_BROKERS.find(b => b.id === upperBroker);
+
+  if (!brokerMeta) {
+    return res.status(400).json({ success: false, message: "Unsupported broker selected." });
+  }
+  if (!accessToken.trim()) {
+    return res.status(400).json({ success: false, message: "Broker Access Token is required." });
+  }
+
+  const creds = {
+    clientId: clientId.trim(),
+    apiKey: apiKey.trim(),
+    accessToken: accessToken.trim()
+  };
+
+  try {
+    const funds = await fetchBrokerFunds(upperBroker, creds);
+    user.brokerSession = {
+      brokerId: upperBroker,
+      brokerName: brokerMeta.name,
+      clientId: creds.clientId,
+      creds,
+      lastFunds: funds,
+      connectedAt: new Date().toISOString()
+    };
+
+    res.json({
+      success: true,
+      message: `Connected to ${brokerMeta.name} successfully! Live Available Margin: ₹${funds.availableBalance.toLocaleString('en-IN')}`,
+      tradingMode: user.tradingMode || 'PAPER',
+      broker: {
+        brokerId: upperBroker,
+        brokerName: brokerMeta.name,
+        clientId: creds.clientId,
+        connectedAt: user.brokerSession.connectedAt,
+        funds
+      }
+    });
+  } catch (err) {
+    res.status(400).json({
+      success: false,
+      message: `${brokerMeta.name} verification failed: ${err.message}`
+    });
+  }
+});
+
+app.post('/api/broker/mode', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  const mode = (req.body.mode || 'PAPER').toUpperCase();
+  if (mode === 'LIVE' && !user.brokerSession) {
+    return res.status(400).json({
+      success: false,
+      message: "Connect a verified Indian Broker API first before enabling Live Real-Money mode."
+    });
+  }
+  user.tradingMode = mode === 'LIVE' ? 'LIVE' : 'PAPER';
+  res.json({
+    success: true,
+    tradingMode: user.tradingMode,
+    message: user.tradingMode === 'LIVE'
+      ? `LIVE BROKER MODE ACTIVE (${user.brokerSession.brokerName}) — Orders route to your real Demat account.`
+      : 'Switched back to Paper Sandbox mode.'
+  });
+});
+
+app.post('/api/broker/disconnect', authenticateToken, (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  user.brokerSession = null;
+  user.tradingMode = 'PAPER';
+  res.json({ success: true, tradingMode: 'PAPER', message: "Broker disconnected. Paper mode restored." });
+});
+
+app.get('/api/broker/funds', authenticateToken, async (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  if (!user.brokerSession) {
+    return res.status(400).json({ success: false, message: "No broker connected." });
+  }
+  try {
+    const funds = await fetchBrokerFunds(user.brokerSession.brokerId, user.brokerSession.creds);
+    user.brokerSession.lastFunds = funds;
+    res.json({ success: true, data: funds });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/api/broker/holdings', authenticateToken, async (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  if (!user.brokerSession) {
+    return res.status(400).json({ success: false, message: "No broker connected." });
+  }
+  try {
+    const holdings = await fetchBrokerHoldings(user.brokerSession.brokerId, user.brokerSession.creds);
+    res.json({ success: true, data: holdings });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/broker/order', authenticateToken, async (req, res) => {
+  const user = getUserSessionData(req.user.id);
+  if (!user.brokerSession || user.tradingMode !== 'LIVE') {
+    return res.status(400).json({
+      success: false,
+      message: "Live Broker mode is not active. Connect a broker and enable LIVE mode first."
+    });
+  }
+  if (!req.body.confirmLive) {
+    return res.status(400).json({
+      success: false,
+      message: "Explicit confirmation (confirmLive: true) is required for real-money broker orders."
+    });
+  }
+
+  try {
+    const result = await placeBrokerOrder(user.brokerSession.brokerId, user.brokerSession.creds, req.body);
+    res.json({
+      success: true,
+      message: `LIVE order sent to ${user.brokerSession.brokerName}! Broker Order ID: ${result.brokerOrderId || 'SUBMITTED'}`,
+      ...result
+    });
+  } catch (err) {
+    res.status(400).json({
+      success: false,
+      message: `${user.brokerSession.brokerName} order failed: ${err.message}`
+    });
+  }
 });
 
 // === SERVE STATIC REACT FRONTEND FOR RENDER DEPLOYMENT ===

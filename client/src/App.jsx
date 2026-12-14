@@ -5,6 +5,7 @@ import { TradingTerminalView } from './components/dashboard/TradingTerminalView.
 import { TradeFlowView } from './components/dashboard/TradeFlowView.jsx';
 import { MarketView } from './components/dashboard/MarketView.jsx';
 import { FnoView } from './components/fno/FnoView.jsx';
+import { WalletBrokerView } from './components/wallet/WalletBrokerView.jsx';
 import { IpoView } from './components/ipo/IpoView.jsx';
 import { MutualFundsView } from './components/mutualfunds/MutualFundsView.jsx';
 import { SipView } from './components/sip/SipView.jsx';
@@ -213,7 +214,12 @@ export function App() {
           <FnoView onOrderExecuted={handleOrderExecuted} />
         )}
 
-        {/* TAB 5: INDIAN IPO HUB */}
+        {/* TAB 5: WALLET, BANK & REAL BROKER API */}
+        {activeTab === 'wallet' && (
+          <WalletBrokerView onBalanceUpdated={handleOrderExecuted} />
+        )}
+
+        {/* TAB 6: INDIAN IPO HUB */}
         {activeTab === 'ipo' && (
           <IpoView />
         )}

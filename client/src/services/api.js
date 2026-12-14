@@ -1299,3 +1299,247 @@ export const placeFnoOrder = async (payload) => {
     order: orderRecord
   };
 };
+
+// === LINKED BANK ACCOUNTS, RAZORPAY & REAL BROKER APIS ===
+export const fetchBankOverview = async () => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/bank/accounts`, { headers: getHeaders() });
+      const json = await handleResponse(res);
+      if (json && json.success) return json;
+    } catch (err) {
+      console.warn('Backend unavailable for bank accounts, using guest store:', err.message);
+    }
+  }
+  const guestBank = JSON.parse(localStorage.getItem('guestBankState') || JSON.stringify({
+    availableBalance: 125000,
+    accounts: [
+      { id: 'BANK_DEFAULT_1', accountHolder: 'Guest Investor', bankName: 'HDFC Bank', maskedAccount: 'XXXX-XXXX-4821', ifsc: 'HDFC0000240', isPrimary: true, verified: true }
+    ],
+    transactions: []
+  }));
+  return { success: true, ...guestBank };
+};
+
+export const linkBankAccount = async (payload) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/bank/accounts`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      if (err.message && (err.message.includes('Invalid') || err.message.includes('required') || err.message.includes('digits'))) {
+        throw err;
+      }
+    }
+  }
+
+  const cleanAcc = String(payload.accountNumber || '').replace(/\s+/g, '');
+  if (!/^\d{8,18}$/.test(cleanAcc)) throw new Error('Account number must be 8 to 18 digits.');
+  const cleanIfsc = String(payload.ifsc || '').toUpperCase().trim();
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) throw new Error('Invalid IFSC code format (e.g. HDFC0000240).');
+
+  const guestBank = await fetchBankOverview();
+  const accounts = (guestBank.accounts || []).map(a => ({ ...a, isPrimary: false }));
+  const newBank = {
+    id: `BANK_${Date.now()}`,
+    accountHolder: payload.accountHolder.trim(),
+    bankName: payload.bankName.trim(),
+    maskedAccount: `XXXX-XXXX-${cleanAcc.slice(-4)}`,
+    ifsc: cleanIfsc,
+    isPrimary: true,
+    verified: true
+  };
+  accounts.unshift(newBank);
+  localStorage.setItem('guestBankState', JSON.stringify({ ...guestBank, accounts }));
+  return { success: true, message: `Bank account ${newBank.bankName} (${newBank.maskedAccount}) linked.`, account: newBank, accounts };
+};
+
+export const removeBankAccount = async (id) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/bank/accounts/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getHeaders()
+      });
+      return await handleResponse(res);
+    } catch (err) {}
+  }
+  const guestBank = await fetchBankOverview();
+  const accounts = (guestBank.accounts || []).filter(b => b.id !== id);
+  if (accounts.length > 0 && !accounts.some(b => b.isPrimary)) accounts[0].isPrimary = true;
+  localStorage.setItem('guestBankState', JSON.stringify({ ...guestBank, accounts }));
+  return { success: true, accounts };
+};
+
+export const createRazorpayDepositOrder = async (amount) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/razorpay/create-order`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ amount })
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      if (err.message && err.message.includes('Minimum')) throw err;
+    }
+  }
+  return {
+    success: true,
+    mode: 'SANDBOX_SIMULATION',
+    keyId: 'rzp_test_finnexa_sandbox',
+    order: { id: `order_sbx_${Date.now()}`, amount: Math.round(parseFloat(amount) * 100), currency: 'INR' }
+  };
+};
+
+export const verifyRazorpayDeposit = async (payload) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/razorpay/verify`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      if (err.message && err.message.includes('verification failed')) throw err;
+    }
+  }
+
+  const guestBank = await fetchBankOverview();
+  const numAmt = parseFloat(payload.amount);
+  guestBank.availableBalance = parseFloat(((guestBank.availableBalance ?? 125000) + numAmt).toFixed(2));
+  guestBank.transactions = guestBank.transactions || [];
+  guestBank.transactions.unshift({
+    id: payload.razorpay_payment_id || `RZP_${Date.now()}`,
+    payment_date: new Date().toISOString(),
+    description: `Deposit via ${payload.method || 'Razorpay UPI'} (${payload.razorpay_order_id})`,
+    debit: 0,
+    credit: numAmt,
+    status: 'COMPLETED'
+  });
+  localStorage.setItem('guestBankState', JSON.stringify(guestBank));
+  return {
+    success: true,
+    message: `₹${numAmt.toLocaleString('en-IN')} added via ${payload.method || 'Razorpay UPI'} (Sandbox).`,
+    availableBalance: guestBank.availableBalance
+  };
+};
+
+export const withdrawToBank = async ({ amount, bankAccountId, bankLabel }) => {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/funds/withdraw`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ amount, bankAccountId, bankLabel })
+      });
+      return await handleResponse(res);
+    } catch (err) {
+      if (err.message && err.message.includes('Insufficient')) throw err;
+    }
+  }
+
+  const guestBank = await fetchBankOverview();
+  const numAmt = parseFloat(amount);
+  if ((guestBank.availableBalance ?? 125000) < numAmt) {
+    throw new Error('Insufficient wallet balance for withdrawal.');
+  }
+  guestBank.availableBalance = parseFloat(((guestBank.availableBalance ?? 125000) - numAmt).toFixed(2));
+  guestBank.transactions = guestBank.transactions || [];
+  guestBank.transactions.unshift({
+    id: `WIT_${Date.now()}`,
+    payment_date: new Date().toISOString(),
+    description: `IMPS Withdrawal to ${bankLabel || 'Linked Bank Account'} (Sandbox)`,
+    debit: numAmt,
+    credit: 0,
+    status: 'COMPLETED'
+  });
+  localStorage.setItem('guestBankState', JSON.stringify(guestBank));
+  return {
+    success: true,
+    message: `₹${numAmt.toLocaleString('en-IN')} withdrawal initiated to ${bankLabel || 'Linked Bank'} (Sandbox).`,
+    availableBalance: guestBank.availableBalance
+  };
+};
+
+export const fetchSupportedBrokers = async () => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/broker/supported`);
+    const json = await handleResponse(res);
+    if (json && Array.isArray(json.data)) return json.data;
+  } catch (err) {}
+  return [
+    { id: 'DHAN', name: 'DhanHQ', authFields: ['clientId', 'accessToken'], docsHint: 'web.dhan.co -> My Profile -> Access DhanHQ APIs' },
+    { id: 'UPSTOX', name: 'Upstox API v2', authFields: ['apiKey', 'accessToken'], docsHint: 'account.upstox.com/developer/apps' },
+    { id: 'ZERODHA', name: 'Zerodha Kite Connect', authFields: ['apiKey', 'accessToken'], docsHint: 'developers.kite.trade' },
+    { id: 'ANGELONE', name: 'Angel One SmartAPI', authFields: ['clientId', 'apiKey', 'accessToken'], docsHint: 'smartapi.angelbroking.com' }
+  ];
+};
+
+export const fetchBrokerStatus = async () => {
+  const token = localStorage.getItem('authToken');
+  if (!token) return { success: true, tradingMode: 'PAPER', connected: false, broker: null };
+  try {
+    const res = await fetch(`${API_BASE_URL}/broker/status`, { headers: getHeaders() });
+    return await handleResponse(res);
+  } catch (err) {
+    return { success: true, tradingMode: 'PAPER', connected: false, broker: null };
+  }
+};
+
+export const connectBrokerAccount = async (payload) => {
+  const res = await fetch(`${API_BASE_URL}/broker/connect`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(payload)
+  });
+  return await handleResponse(res);
+};
+
+export const setBrokerTradingMode = async (mode) => {
+  const res = await fetch(`${API_BASE_URL}/broker/mode`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ mode })
+  });
+  return await handleResponse(res);
+};
+
+export const disconnectBrokerAccount = async () => {
+  const res = await fetch(`${API_BASE_URL}/broker/disconnect`, {
+    method: 'POST',
+    headers: getHeaders()
+  });
+  return await handleResponse(res);
+};
+
+export const fetchBrokerLiveFunds = async () => {
+  const res = await fetch(`${API_BASE_URL}/broker/funds`, { headers: getHeaders() });
+  return await handleResponse(res);
+};
+
+export const fetchBrokerLiveHoldings = async () => {
+  const res = await fetch(`${API_BASE_URL}/broker/holdings`, { headers: getHeaders() });
+  return await handleResponse(res);
+};
+
+export const placeLiveBrokerOrder = async (payload) => {
+  const res = await fetch(`${API_BASE_URL}/broker/order`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(payload)
+  });
+  return await handleResponse(res);
+};
+

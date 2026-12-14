@@ -10,7 +10,9 @@ import {
   placeOrder, 
   addToWatchlist, 
   fetchWatchlist, 
-  removeFromWatchlist 
+  removeFromWatchlist,
+  fetchBrokerStatus,
+  placeLiveBrokerOrder
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 
@@ -294,6 +296,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   // Watchlist check
   const [isWatchlisted, setIsWatchlisted] = useState(false);
   const [mobileTab, setMobileTab] = useState('CHART'); // CHART, DEPTH, TICKET
+  const [brokerStatus, setBrokerStatus] = useState({ tradingMode: 'PAPER', connected: false, broker: null });
 
   useEffect(() => {
     if (propSelectedSymbol) {
@@ -331,11 +334,14 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   // Load initial stocks and indices
   const loadInitialData = async () => {
     try {
-      const idx = await fetchMarketIndices();
+      const [idx, st, bStatus] = await Promise.all([
+        fetchMarketIndices(),
+        fetchStocksList(),
+        fetchBrokerStatus().catch(() => ({ tradingMode: 'PAPER', connected: false, broker: null }))
+      ]);
       setIndices(idx);
-      
-      const st = await fetchStocksList();
       setStocks(st);
+      setBrokerStatus(bStatus || { tradingMode: 'PAPER', connected: false, broker: null });
       
       // Load user wallet balance if logged in
       const token = localStorage.getItem('authToken');
@@ -601,6 +607,33 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
         alert(`Sandbox Order Executed: ${orderType} ${quantity} shares of ${selectedSymbol} at ₹${execPrice}`);
         if (onOrderExecuted) onOrderExecuted();
       }, 500);
+      return;
+    }
+
+    if (brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected) {
+      const ok = window.confirm(
+        `LIVE REAL-MONEY ORDER via ${brokerStatus.broker?.brokerName}:\n${orderType} ${quantity} ${selectedSymbol} (${orderCategory}) @ ₹${execPrice}\n\nProceed with REAL broker execution?`
+      );
+      if (!ok) return;
+
+      try {
+        setOrderLoading(true);
+        const res = await placeLiveBrokerOrder({
+          symbol: selectedSymbol,
+          exchange: stockDetails?.exchange || 'NSE',
+          type: orderType,
+          orderCategory,
+          qty: quantity,
+          price: execPrice,
+          confirmLive: true
+        });
+        alert(res.message);
+        if (onOrderExecuted) onOrderExecuted(res);
+      } catch (err) {
+        alert(err.message || "Live broker order failed");
+      } finally {
+        setOrderLoading(false);
+      }
       return;
     }
 
@@ -996,7 +1029,16 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               <div className={`glass-card p-5 space-y-4 flex flex-col justify-between bg-slate-950/20 rounded-3xl ${mobileTab === 'TICKET' ? 'block' : 'hidden xl:block'}`}>
                 <div>
                   <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Execute Order</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Execute Order</h3>
+                      <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono font-bold ${
+                        brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected
+                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                          : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                      }`}>
+                        {brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected ? 'LIVE BROKER' : 'PAPER'}
+                      </span>
+                    </div>
                     <span className="text-[9.5px] text-slate-400 font-mono">Cash: {formatINR(walletBalance)}</span>
                   </div>
                   
