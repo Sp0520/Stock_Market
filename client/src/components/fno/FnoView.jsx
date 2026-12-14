@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
   Activity, Layers, TrendingUp, TrendingDown, ShieldCheck,
-  RefreshCw, X, Zap, ArrowUpRight, ArrowDownRight, Sliders
+  RefreshCw, X, Zap, ArrowUpRight, ArrowDownRight, Sliders, Search
 } from 'lucide-react';
 import {
   fetchFnoUnderlyings,
   fetchFnoChain,
   estimateFnoOrder,
   fetchFnoPositions,
-  placeFnoOrder
+  placeFnoOrder,
+  searchStocks
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 
@@ -28,6 +29,12 @@ export const FnoView = ({ onOrderExecuted }) => {
   const [activeSubTab, setActiveSubTab] = useState('CHAIN'); // CHAIN, FUTURES, POSITIONS
   const [showGreeks, setShowGreeks] = useState(false);
 
+  // Search all 7,948 NSE/BSE stocks for F&O
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+
   // Positions & Orders
   const [positions, setPositions] = useState([]);
   const [fnoOrders, setFnoOrders] = useState([]);
@@ -40,6 +47,31 @@ export const FnoView = ({ onOrderExecuted }) => {
   const [estimate, setEstimate] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [orderNotice, setOrderNotice] = useState(null);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    let active = true;
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchStocks(q);
+        if (active) setSearchResults(res || []);
+      } catch (err) {
+        if (active) setSearchResults([]);
+      } finally {
+        if (active) setSearching(false);
+      }
+    }, 220);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   const loadUnderlyingsAndPositions = async () => {
     try {
@@ -278,8 +310,98 @@ export const FnoView = ({ onOrderExecuted }) => {
           </div>
         </div>
 
+        {/* Search Any NSE / BSE Stock for F&O */}
+        <div className="relative max-w-xl">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search any of 7,948 NSE/BSE stocks for F&O (e.g. ZOMATO, ZYDUSLIFE, ANDHRAPET)..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setShowSearchDropdown(e.target.value.trim().length > 0);
+              }}
+              onFocus={() => {
+                if (searchQuery.trim().length > 0) setShowSearchDropdown(true);
+              }}
+              className="w-full glass-input pl-10 pr-8 py-2.5 text-xs text-white"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setShowSearchDropdown(false);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {showSearchDropdown && (
+            <div className="absolute left-0 right-0 top-full mt-2 glass-panel border border-cyan-500/30 rounded-2xl p-2 shadow-2xl z-40 max-h-72 overflow-y-auto">
+              {searching && searchResults.length === 0 ? (
+                <div className="p-3 text-center text-[11px] text-slate-400 font-mono">Searching all NSE &amp; BSE equities...</div>
+              ) : searchResults.length === 0 ? (
+                <div className="p-3 text-center text-[11px] text-slate-400">No matching NSE/BSE equity found.</div>
+              ) : (
+                searchResults.map((item) => {
+                  const cleanDisp = item.displaySymbol || item.symbol.replace(/\.BO$/, '');
+                  const hasPrice = item.price !== null && item.price !== undefined && item.price > 0;
+                  return (
+                    <div
+                      key={`${item.exchange || 'NSE'}-${item.symbol}`}
+                      onClick={() => {
+                        setSelectedSymbol(item.symbol);
+                        setSearchQuery('');
+                        setShowSearchDropdown(false);
+                      }}
+                      className="flex items-center justify-between p-2.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white text-xs">{cleanDisp}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
+                            {item.exchange || 'NSE'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate">{item.name}</p>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        {hasPrice ? (
+                          <span className="text-xs font-bold text-white">{formatINR(item.price)}</span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-cyan-400">Load F&amp;O →</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Underlying Quick Selector */}
         <div className="flex gap-2 overflow-x-auto pb-1">
+          {!underlyings.some(u => u.symbol === selectedSymbol) && chainData && (
+            <button
+              key={chainData.symbol}
+              onClick={() => setSelectedSymbol(chainData.symbol)}
+              className="px-3.5 py-2 rounded-xl border text-left shrink-0 transition-all font-mono bg-slate-900 border-cyan-400 shadow-md shadow-cyan-500/10"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-white">{chainData.displaySymbol || chainData.symbol}</span>
+                <span className="text-[9px] text-cyan-300">{chainData.exchange} • Lot {chainData.lotSize}</span>
+              </div>
+              <div className="text-[11px] font-bold text-cyan-300 mt-0.5">
+                ₹{Number(chainData.spotPrice || 0).toLocaleString('en-IN')}
+              </div>
+            </button>
+          )}
           {underlyings.map(u => {
             const active = selectedSymbol === u.symbol;
             return (
@@ -323,7 +445,9 @@ export const FnoView = ({ onOrderExecuted }) => {
       {chainData && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 font-mono">
           <div className="glass-card p-3.5 rounded-2xl border border-white/10">
-            <span className="text-[10px] text-slate-400 block font-bold uppercase">{chainData.symbol} Spot</span>
+            <span className="text-[10px] text-slate-400 block font-bold uppercase">
+              {chainData.displaySymbol || chainData.symbol} ({chainData.exchange}) Spot
+            </span>
             <span className="text-base font-black text-white">{formatINR(chainData.spotPrice)}</span>
           </div>
           <div className="glass-card p-3.5 rounded-2xl border border-white/10">

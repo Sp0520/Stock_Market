@@ -118,13 +118,35 @@ function getExpiriesForUnderlying(cfg) {
   return expiries;
 }
 
+function computeDynamicStep(spot) {
+  if (spot >= 10000) return 100;
+  if (spot >= 4000) return 50;
+  if (spot >= 1500) return 20;
+  if (spot >= 500) return 10;
+  if (spot >= 150) return 5;
+  if (spot >= 40) return 2.5;
+  return 1;
+}
+
+function computeDynamicLotSize(spot) {
+  const safeSpot = Math.max(10, spot || 250);
+  const raw = Math.round(600000 / safeSpot); // ~₹6 Lakh SEBI/NSE F&O contract value target
+  const rounded = raw >= 1000
+    ? Math.round(raw / 250) * 250
+    : raw >= 200
+      ? Math.round(raw / 50) * 50
+      : Math.round(raw / 25) * 25;
+  return Math.min(5000, Math.max(10, rounded || 25));
+}
+
 function getFallbackSpotPrice(symbol) {
   const upper = (symbol || '').toUpperCase().trim();
-  const stock = STOCKS_DATABASE.find(s => s.symbol.toUpperCase() === upper);
+  const clean = upper.replace(/\.(NS|BO)$/, '');
+  const stock = STOCKS_DATABASE.find(s => s.symbol.toUpperCase() === upper || s.symbol.toUpperCase() === clean);
   if (stock) return stock.price;
   const idx = MARKET_INDICES.find(m => m.symbol.toUpperCase() === upper);
   if (idx) return idx.price;
-  return 2500;
+  return 250;
 }
 
 // Deterministic pseudo-random based on symbol + strike so OI looks realistic and stable across ticks
@@ -133,25 +155,28 @@ function deterministicNoise(seedNum) {
   return x - Math.floor(x);
 }
 
-function buildOptionChain({ symbol, spotPrice, expiryLabel }) {
+function buildOptionChain({ symbol, spotPrice, expiryLabel, underlyingMeta = null }) {
   const upper = (symbol || 'NIFTY 50').toUpperCase().trim();
-  const cfg = FNO_UNDERLYINGS.find(u => u.symbol === upper) || {
+  const preset = FNO_UNDERLYINGS.find(u => u.symbol === upper);
+  const spot = spotPrice && spotPrice > 0 ? spotPrice : getFallbackSpotPrice(upper);
+
+  const cfg = preset ? { ...preset, displaySymbol: preset.symbol } : {
     symbol: upper,
-    name: `${upper} F&O`,
-    exchange: 'NSE',
+    displaySymbol: (underlyingMeta && underlyingMeta.displaySymbol) || upper.replace(/\.(NS|BO)$/, ''),
+    name: (underlyingMeta && underlyingMeta.name) || `${upper.replace(/\.(NS|BO)$/, '')} F&O`,
+    exchange: (underlyingMeta && underlyingMeta.exchange) || (upper.endsWith('.BO') ? 'BSE' : 'NSE'),
     type: 'STOCK',
-    lotSize: 250,
-    step: spotPrice > 2000 ? 50 : spotPrice > 500 ? 20 : 10,
-    baseIv: 24,
+    lotSize: computeDynamicLotSize(spot),
+    step: computeDynamicStep(spot),
+    baseIv: 24.5,
     expiryDay: 4
   };
 
-  const spot = spotPrice && spotPrice > 0 ? spotPrice : getFallbackSpotPrice(upper);
   const expiries = getExpiriesForUnderlying(cfg);
   const selectedExp = expiries.find(e => e.label === expiryLabel) || expiries[0];
   const tYears = selectedExp.daysToExpiry / 365;
 
-  const atmStrike = Math.round(spot / cfg.step) * cfg.step;
+  const atmStrike = parseFloat((Math.round(spot / cfg.step) * cfg.step).toFixed(2));
   const strikesCountSide = 10; // 21 strikes total
   const chain = [];
 
@@ -268,6 +293,7 @@ function buildOptionChain({ symbol, spotPrice, expiryLabel }) {
 
   return {
     symbol: cfg.symbol,
+    displaySymbol: cfg.displaySymbol,
     name: cfg.name,
     exchange: cfg.exchange,
     type: cfg.type,

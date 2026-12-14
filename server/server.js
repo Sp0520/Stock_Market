@@ -2412,9 +2412,10 @@ app.get('/api/fno/underlyings', async (req, res) => {
 app.get('/api/fno/chain', async (req, res) => {
   const symbol = decodeURIComponent(req.query.symbol || 'NIFTY 50').toUpperCase().trim();
   const expiry = req.query.expiry || '';
+  const underlyingMeta = ALL_STOCKS_MAP.get(symbol) || (!symbol.includes('.') ? ALL_STOCKS_MAP.get(`${symbol}.BO`) : null);
   const live = await fetchYahooPrice(symbol);
   const spotPrice = live ? live.price : getFallbackSpotPrice(symbol);
-  const data = buildOptionChain({ symbol, spotPrice, expiryLabel: expiry });
+  const data = buildOptionChain({ symbol, spotPrice, expiryLabel: expiry, underlyingMeta });
   res.json({ success: true, data });
 });
 
@@ -2441,7 +2442,8 @@ app.get('/api/fno/positions', authenticateToken, async (req, res) => {
     const spot = spotCache[pos.underlying];
     const cacheKey = `${pos.underlying}_${pos.expiry}`;
     if (!chainCache[cacheKey]) {
-      chainCache[cacheKey] = buildOptionChain({ symbol: pos.underlying, spotPrice: spot, expiryLabel: pos.expiry });
+      const meta = ALL_STOCKS_MAP.get(pos.underlying) || (!pos.underlying.includes('.') ? ALL_STOCKS_MAP.get(`${pos.underlying}.BO`) : null);
+      chainCache[cacheKey] = buildOptionChain({ symbol: pos.underlying, spotPrice: spot, expiryLabel: pos.expiry, underlyingMeta: meta });
     }
     const chainData = chainCache[cacheKey];
     let currentLtp = pos.avgPrice;

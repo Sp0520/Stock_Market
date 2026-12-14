@@ -1091,7 +1091,9 @@ export const fetchFnoChain = async (symbol = 'NIFTY 50', expiry = '') => {
   } catch (err) {
     console.warn(`Backend unavailable for F&O chain ${symbol}, using Black-Scholes fallback.`);
   }
-  return buildFallbackOptionChain(symbol, expiry);
+  const upper = (symbol || 'NIFTY 50').toUpperCase().trim();
+  const meta = CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === upper || (s.displaySymbol || '').toUpperCase() === upper) || null;
+  return buildFallbackOptionChain(symbol, expiry, meta);
 };
 
 export const estimateFnoOrder = async (payload) => {
@@ -1125,7 +1127,9 @@ export const fetchFnoPositions = async () => {
 
   const stored = JSON.parse(localStorage.getItem('guestFnoState') || '{"positions":[],"orders":[],"availableBalance":125000}');
   const updatedPositions = (stored.positions || []).map(pos => {
-    const chain = buildFallbackOptionChain(pos.underlying, pos.expiry);
+    const upper = (pos.underlying || '').toUpperCase().trim();
+    const meta = CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === upper || (s.displaySymbol || '').toUpperCase() === upper) || null;
+    const chain = buildFallbackOptionChain(pos.underlying, pos.expiry, meta);
     let currentLtp = pos.avgPrice;
     if (pos.instrumentType === 'FUT') {
       const fut = chain.futures.find(f => f.expiry === pos.expiry) || chain.futures[0];
