@@ -13,6 +13,7 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.23.2",
+    "nodemailer": "^10.6.7",
     "pptxgenjs": "^4.0.1"
   },
   "keywords": [

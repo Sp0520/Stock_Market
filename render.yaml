@@ -30,3 +30,20 @@ services:
         value: ""
       - key: DB_PORT
         value: "3306"
+      # Real-Time Email/SMS OTP Delivery (Set in Render Dashboard Environment to enable live OTP)
+      - key: SMTP_HOST
+        value: "smtp.gmail.com"
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        value: ""
+      - key: SMTP_PASS
+        value: ""
+      - key: TWILIO_ACCOUNT_SID
+        value: ""
+      - key: TWILIO_AUTH_TOKEN
+        value: ""
+      - key: TWILIO_FROM_NUMBER
+        value: ""
+      - key: FAST2SMS_API_KEY
+        value: ""

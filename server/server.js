@@ -5,6 +5,10 @@ const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const db = require('./config/db');
+let nodemailer = null;
+try {
+  nodemailer = require('nodemailer');
+} catch {}
 
 // Import default data as static fallbacks
 const {
@@ -589,12 +593,58 @@ const IN_MEMORY_OTPS = new Map();
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 20 * 1000;
 
-const deliverOtp = async ({ email, mobile, otp, purpose }) => {
-  let liveDelivered = false;
-  let channel = email && mobile ? 'Email & SMS' : email ? 'Email' : 'Mobile SMS';
+let smtpTransporter = null;
+const getSmtpTransporter = () => {
+  if (smtpTransporter) return smtpTransporter;
+  if (!nodemailer || !process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
+  const port = parseInt(process.env.SMTP_PORT || '465', 10);
+  const secure = process.env.SMTP_SECURE !== undefined
+    ? process.env.SMTP_SECURE === 'true'
+    : port === 465;
+  smtpTransporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port,
+    secure,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS
+    }
+  });
+  return smtpTransporter;
+};
 
-  // Optional live Email delivery via Resend REST API if RESEND_API_KEY is configured
-  if (process.env.RESEND_API_KEY && email) {
+const deliverOtp = async ({ email, mobile, otp, purpose }) => {
+  const deliveredChannels = [];
+  const subject = `Your FinNexa ${purpose === 'SIGNUP' ? 'Registration' : 'Login'} OTP: ${otp}`;
+  const textBody = `Your FinNexa 6-digit verification OTP is ${otp}. Valid for 5 minutes. Never share this code with anyone.`;
+  const htmlBody = `
+    <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b1021;color:#f8fafc;border-radius:16px;border:1px solid #1e293b;">
+      <h2 style="margin:0 0 8px;color:#38bdf8;">FinNexa Security Verification</h2>
+      <p style="margin:0 0 16px;color:#cbd5e1;font-size:14px;">Use the 6-digit OTP below to complete your ${purpose === 'SIGNUP' ? 'account registration' : 'secure login'}:</p>
+      <div style="font-size:28px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;background:#020617;border:1px solid #38bdf8;border-radius:12px;color:#ffffff;margin-bottom:16px;">${otp}</div>
+      <p style="margin:0;color:#94a3b8;font-size:12px;">This code expires in 5 minutes. Never share your OTP with anyone.</p>
+    </div>
+  `;
+
+  // 1A. Live Email via Nodemailer SMTP (Gmail / Outlook / Custom SMTP)
+  const transporter = getSmtpTransporter();
+  if (transporter && email) {
+    try {
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || `"FinNexa Security" <${process.env.SMTP_USER}>`,
+        to: email,
+        subject,
+        text: textBody,
+        html: htmlBody
+      });
+      deliveredChannels.push('Email');
+    } catch (e) {
+      console.warn('SMTP Email OTP delivery failed:', e.message);
+    }
+  }
+
+  // 1B. Live Email via Resend REST API (if SMTP didn't deliver and RESEND_API_KEY is set)
+  if (!deliveredChannels.includes('Email') && process.env.RESEND_API_KEY && email) {
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -605,18 +655,42 @@ const deliverOtp = async ({ email, mobile, otp, purpose }) => {
         body: JSON.stringify({
           from: process.env.RESEND_FROM_EMAIL || 'FinNexa Security <onboarding@resend.dev>',
           to: [email],
-          subject: `Your FinNexa ${purpose === 'SIGNUP' ? 'Registration' : 'Login'} OTP: ${otp}`,
-          text: `Your 6-digit verification OTP is ${otp}. Valid for 5 minutes. Never share this code.`
+          subject,
+          text: textBody,
+          html: htmlBody
         })
       });
-      if (r.ok) liveDelivered = true;
+      if (r.ok) deliveredChannels.push('Email');
     } catch (e) {
-      console.warn('Email OTP delivery failed:', e.message);
+      console.warn('Resend Email OTP delivery failed:', e.message);
     }
   }
 
-  // Optional live SMS delivery via Fast2SMS REST API if FAST2SMS_API_KEY is configured
-  if (process.env.FAST2SMS_API_KEY && mobile) {
+  // 2A. Live SMS via Twilio REST API (if TWILIO_* vars are set)
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER && mobile) {
+    try {
+      const auth = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+      const params = new URLSearchParams({
+        To: `+91${mobile}`,
+        From: process.env.TWILIO_FROM_NUMBER,
+        Body: `FinNexa OTP: ${otp}. Valid for 5 minutes. Do not share.`
+      });
+      const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: params.toString()
+      });
+      if (r.ok) deliveredChannels.push('SMS');
+    } catch (e) {
+      console.warn('Twilio SMS OTP delivery failed:', e.message);
+    }
+  }
+
+  // 2B. Live SMS via Fast2SMS REST API (if Twilio didn't deliver and FAST2SMS_API_KEY is set)
+  if (!deliveredChannels.includes('SMS') && process.env.FAST2SMS_API_KEY && mobile) {
     try {
       const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
         method: 'POST',
@@ -630,13 +704,17 @@ const deliverOtp = async ({ email, mobile, otp, purpose }) => {
           numbers: mobile
         })
       });
-      if (r.ok) liveDelivered = true;
+      if (r.ok) deliveredChannels.push('SMS');
     } catch (e) {
-      console.warn('SMS OTP delivery failed:', e.message);
+      console.warn('Fast2SMS OTP delivery failed:', e.message);
     }
   }
 
-  return { liveDelivered, channel };
+  return {
+    liveDelivered: deliveredChannels.length > 0,
+    deliveredChannels,
+    channel: deliveredChannels.join(' & ') || (email && mobile ? 'Email & SMS' : email ? 'Email' : 'Mobile SMS')
+  };
 };
 
 const createOtpChallenge = (purpose, keyIdentifier) => {
@@ -824,8 +902,8 @@ app.post('/api/auth/send-otp', async (req, res) => {
       if (!bcrypt.compareSync(password, user.password)) {
         return res.status(401).json({ success: false, message: 'Invalid password.' });
       }
-      targetEmail = parsed.type === 'email' ? user.email : null;
-      targetMobile = parsed.type === 'mobile' ? user.mobile : null;
+      targetEmail = user.email;
+      targetMobile = user.mobile;
     }
 
     const challenge = createOtpChallenge('LOGIN', parsed.value);
@@ -834,9 +912,10 @@ app.post('/api/auth/send-otp', async (req, res) => {
     }
     const delivery = await deliverOtp({ email: targetEmail, mobile: targetMobile, otp: challenge.otp, purpose: 'LOGIN' });
     const maskedTarget = parsed.type === 'email' ? parsed.value : `+91-${parsed.value}`;
+    const channelNote = delivery.liveDelivered ? ` via ${delivery.channel}` : '';
     return res.json({
       success: true,
-      message: `6-digit login OTP sent to ${maskedTarget}.`,
+      message: `6-digit login OTP sent${channelNote} (${maskedTarget}).`,
       deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
       ...(delivery.liveDelivered ? {} : { demoOtp: challenge.otp })
     });
