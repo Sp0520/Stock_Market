@@ -285,9 +285,19 @@ const getUserSessionData = (userId) => {
 const syncUserBalanceAndTxnsFromDb = async (userId) => {
   const user = getUserSessionData(userId);
   try {
-    const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+    const [userRows] = await db.query(
+      "SELECT firstname, lastname, email, mobile_number, PANCARD_number, address, available_balance FROM users WHERE id=?",
+      [userId]
+    );
     if (userRows && userRows[0]) {
-      user.availableBalance = parseFloat(userRows[0].available_balance);
+      const row = userRows[0];
+      if (row.firstname) user.firstname = row.firstname;
+      if (row.lastname) user.lastname = row.lastname;
+      if (row.email) user.email = row.email;
+      if (row.mobile_number) user.mobile = row.mobile_number;
+      if (row.PANCARD_number) user.pan = row.PANCARD_number;
+      if (row.address) user.address = row.address;
+      user.availableBalance = parseFloat(row.available_balance);
       const [txnRows] = await db.query(
         "SELECT id, payment_date, payment_id, description, status, debit, credit FROM users_transaction WHERE user_id=? ORDER BY payment_date DESC, id DESC LIMIT 50",
         [userId]
@@ -534,7 +544,14 @@ setInterval(refreshStockCache, 60000); // refresh every 1 minute
 
 // === AUTH ENDPOINTS ===
 app.post('/api/auth/signup', async (req, res) => {
-  const { firstname, lastname, email, mobile_number, pan_number, address, password, confirm_password } = req.body;
+  const firstname = String(req.body.firstname || '').trim();
+  const lastname = String(req.body.lastname || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const mobile_number = String(req.body.mobile_number || '').trim();
+  const pan_number = String(req.body.pan_number || '').trim().toUpperCase();
+  const address = String(req.body.address || '').trim();
+  const password = String(req.body.password || '');
+  const confirm_password = String(req.body.confirm_password || '');
 
   if (!firstname || !lastname || !email || !mobile_number || !pan_number || !address || !password) {
     return res.status(400).json({ success: false, message: "All registration fields are required" });
@@ -553,36 +570,37 @@ app.post('/api/auth/signup', async (req, res) => {
     if (
       isAdminIdentifier(email) ||
       isAdminIdentifier(mobile_number) ||
-      String(pan_number || '').trim().toUpperCase() === ADMIN_ACCOUNT.pan
+      pan_number === ADMIN_ACCOUNT.pan
     ) {
       return res.status(403).json({ success: false, message: "This account identifier is reserved for platform administration." });
     }
 
-    // Check duplicates
-    let userExists = false;
+    // Check duplicates in MySQL and in-memory store
     let existingUser = null;
-    
     try {
       const [existing] = await db.query(
-        "SELECT email, mobile_number, PANCARD_number FROM users WHERE email=? OR mobile_number=? OR PANCARD_number=?", 
+        "SELECT email, mobile_number, PANCARD_number FROM users WHERE LOWER(email)=? OR mobile_number=? OR UPPER(PANCARD_number)=?", 
         [email, mobile_number, pan_number]
       );
       if (existing.length > 0) {
         existingUser = existing[0];
-        userExists = true;
       }
     } catch (dbErr) {
-      console.warn("MySQL database check failed, falling back to in-memory store:", dbErr.message);
-      existingUser = IN_MEMORY_USERS.find(u => u.email === email || u.mobile === mobile_number || u.pan === pan_number);
-      if (existingUser) {
-        userExists = true;
-      }
+      console.warn("MySQL duplicate check failed, checking in-memory store:", dbErr.message);
     }
 
-    if (userExists) {
-      if (existingUser.email === email) return res.status(400).json({ success: false, message: "Email already registered" });
-      if (existingUser.mobile_number === mobile_number || existingUser.mobile === mobile_number) return res.status(400).json({ success: false, message: "Mobile number already registered" });
-      if (existingUser.PANCARD_number === pan_number || existingUser.pan === pan_number) return res.status(400).json({ success: false, message: "PAN Card number already registered" });
+    if (!existingUser) {
+      existingUser = IN_MEMORY_USERS.find(u =>
+        String(u.email || '').toLowerCase() === email ||
+        String(u.mobile || '') === mobile_number ||
+        String(u.pan || '').toUpperCase() === pan_number
+      );
+    }
+
+    if (existingUser) {
+      if (String(existingUser.email || '').toLowerCase() === email) return res.status(400).json({ success: false, message: "Email already registered" });
+      if (String(existingUser.mobile_number || existingUser.mobile || '') === mobile_number) return res.status(400).json({ success: false, message: "Mobile number already registered" });
+      if (String(existingUser.PANCARD_number || existingUser.pan || '').toUpperCase() === pan_number) return res.status(400).json({ success: false, message: "PAN Card number already registered" });
     }
 
     const hashedPassword = bcrypt.hashSync(password, 10);
@@ -603,27 +621,19 @@ app.post('/api/auth/signup', async (req, res) => {
       );
     } catch (dbErr) {
       console.warn("MySQL database insert failed, storing user in-memory:", dbErr.message);
-      // Store in memory
-      const newUser = {
-        id: userId,
-        firstname,
-        lastname,
-        email,
-        role: 'user',
-        password: hashedPassword,
-        mobile: mobile_number,
-        pan: pan_number,
-        address,
-        availableBalance: welcomeBalance,
-        holdings: [],
-        orders: [],
-        watchlist: ["RELIANCE", "TCS", "INFY"],
-        transactions: [
-          { id: `DEP_${Math.floor(10000 + Math.random() * 90000)}`, payment_date: new Date().toISOString(), payment_id: `DEP_${Math.floor(10000 + Math.random() * 90000)}`, description: "Welcome Wallet Fund Bonus", status: "COMPLETED", debit: 0, credit: welcomeBalance }
-        ]
-      };
-      IN_MEMORY_USERS.push(newUser);
     }
+
+    // Also register in-memory session record so portfolio/admin reflect the newly created user immediately
+    const sessionUser = getUserSessionData(userId);
+    sessionUser.firstname = firstname;
+    sessionUser.lastname = lastname;
+    sessionUser.email = email;
+    sessionUser.role = 'user';
+    sessionUser.password = hashedPassword;
+    sessionUser.mobile = mobile_number;
+    sessionUser.pan = pan_number;
+    sessionUser.address = address;
+    sessionUser.availableBalance = welcomeBalance;
 
     const token = jwt.sign({ id: userId, email: email, name: `${firstname} ${lastname}`, role: 'user' }, JWT_SECRET, { expiresIn: '7d' });
 
@@ -696,60 +706,49 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     let user = null;
+    const normalizedIdentifier = loginIdentifier.toLowerCase();
     try {
       const [rows] = await db.query(
-        "SELECT * FROM users WHERE email=? OR mobile_number=?", 
-        [loginIdentifier, loginIdentifier]
+        "SELECT * FROM users WHERE LOWER(email)=? OR mobile_number=?", 
+        [normalizedIdentifier, loginIdentifier]
       );
       if (rows.length > 0) {
         const dbUser = rows[0];
-        user = {
-          id: dbUser.id,
-          firstname: dbUser.firstname,
-          lastname: dbUser.lastname,
-          email: dbUser.email,
-          role: 'user',
-          password: dbUser.password,
-          mobile: dbUser.mobile_number,
-          pan: dbUser.PANCARD_number,
-          address: dbUser.address,
-          availableBalance: parseFloat(dbUser.available_balance)
-        };
+        user = getUserSessionData(dbUser.id);
+        user.firstname = dbUser.firstname;
+        user.lastname = dbUser.lastname;
+        user.email = String(dbUser.email || '').toLowerCase();
+        user.role = 'user';
+        user.password = dbUser.password;
+        user.mobile = dbUser.mobile_number;
+        user.pan = dbUser.PANCARD_number;
+        user.address = dbUser.address;
+        user.availableBalance = parseFloat(dbUser.available_balance);
       }
     } catch (dbErr) {
       console.warn("MySQL login query failed, checking in-memory users:", dbErr.message);
-      const memUser = IN_MEMORY_USERS.find(u => u.email === loginIdentifier || u.mobile === loginIdentifier);
+    }
+
+    if (!user) {
+      const memUser = IN_MEMORY_USERS.find(u =>
+        u.id !== ADMIN_ACCOUNT.id &&
+        u.password &&
+        (String(u.email || '').toLowerCase() === normalizedIdentifier || String(u.mobile || '') === loginIdentifier)
+      );
       if (memUser) {
         user = memUser;
       }
     }
 
     if (!user) {
-      // Dynamic profile generation so non-admin user/password works in Sandbox mode
-      console.warn("User not found, generating temporary session user for sandbox testing...");
-      user = {
-        id: Math.floor(1000 + Math.random() * 8000),
-        firstname: loginIdentifier.split('@')[0],
-        lastname: "Investor",
-        email: loginIdentifier,
-        role: 'user',
-        password: bcrypt.hashSync(password, 10), 
-        mobile: "9876543210",
-        pan: "ABCDE1234F",
-        address: "Mumbai, Maharashtra",
-        availableBalance: 100000.00,
-        holdings: [],
-        orders: [],
-        watchlist: ["RELIANCE", "TCS", "INFY"],
-        transactions: [
-          { id: "DEP_INIT", payment_date: new Date().toISOString(), payment_id: "DEP_10001", description: "Welcome Wallet Fund Bonus", status: "COMPLETED", debit: 0, credit: 100000.00 }
-        ]
-      };
-      IN_MEMORY_USERS.push(user);
+      return res.status(401).json({
+        success: false,
+        message: "Account not found. Please create an account first before logging in."
+      });
     }
 
     if (!bcrypt.compareSync(password, user.password)) {
-      return res.status(400).json({ success: false, message: "Invalid password" });
+      return res.status(401).json({ success: false, message: "Invalid password" });
     }
 
     const userRole = 'user';

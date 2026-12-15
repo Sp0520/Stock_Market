@@ -140,25 +140,7 @@ export const loginUser = async (email, password) => {
     if (!isNetworkError(err)) {
       throw err;
     }
-    // If backend is unreachable, simulate fallback demo login (strictly non-admin user)
-    console.warn("Backend auth unavailable, using offline mode:", err.message);
-    const mockUser = {
-      id: 1,
-      firstname: "Demo",
-      lastname: "Investor",
-      email: email || "investor@finnexa.in",
-      role: "user",
-      available_balance: 100000.00
-    };
-    const mockToken = "demo-jwt-token-fallback";
-    localStorage.setItem('authToken', mockToken);
-    localStorage.setItem('currentUser', JSON.stringify(mockUser));
-    return {
-      success: true,
-      token: mockToken,
-      user: mockUser,
-      message: "Offline demo mode active"
-    };
+    throw new Error('Unable to reach authentication server. Please verify the server is running and try again.');
   }
 };
 
@@ -171,11 +153,10 @@ export const signupUser = async (userPayload) => {
     });
     return await handleResponse(res);
   } catch (err) {
-    console.warn("Backend signup unavailable, simulating registration:", err.message);
-    return {
-      success: true,
-      message: "User registered successfully (Simulated)"
-    };
+    if (!isNetworkError(err)) {
+      throw err;
+    }
+    throw new Error('Unable to reach registration server. Please verify the server is running and try again.');
   }
 };
 
