@@ -1189,6 +1189,22 @@ export const deleteAnnouncement = async (id) => {
   return await handleResponse(res);
 };
 
+export const fetchAdminHealthCheck = async () => {
+  const res = await fetch(`${API_BASE_URL}/admin/health-check`, {
+    headers: getHeaders()
+  });
+  return await handleResponse(res);
+};
+
+export const resetAdminPersonalSandbox = async (initialBalance) => {
+  const res = await fetch(`${API_BASE_URL}/admin/personal/reset`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(initialBalance !== undefined ? { initialBalance } : {})
+  });
+  return await handleResponse(res);
+};
+
 // === FUTURES & OPTIONS (F&O) ===
 export const fetchFnoUnderlyings = async () => {
   try {

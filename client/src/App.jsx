@@ -20,7 +20,7 @@ import { AdminView } from './components/admin/AdminView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
-import { fetchUnifiedPortfolio, fetchCurrentAuthUser } from './services/api.js';
+import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
 import { formatINR } from './utils/formatters.js';
 
 export function App() {
@@ -186,6 +186,16 @@ export function App() {
     );
   }
 
+  const handleResetAdminSandbox = async () => {
+    try {
+      const res = await resetAdminPersonalSandbox(500000);
+      await loadPortfolio();
+      alert(res?.message || 'Admin personal sandbox reset to ₹5,00,000.');
+    } catch (err) {
+      alert('Failed resetting admin sandbox: ' + err.message);
+    }
+  };
+
   // DEDICATED OWNER / ADMIN DASHBOARD (Completely separate from User Investor Dashboard)
   if (isAdmin && !ownerPreviewMode) {
     return (
@@ -219,10 +229,11 @@ export function App() {
                 onClick={() => {
                   setOwnerPreviewMode(true);
                   setActiveTab('dashboard');
+                  loadPortfolio();
                 }}
-                className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 transition-colors"
+                className="px-3.5 py-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs font-bold text-cyan-200 transition-colors"
               >
-                Preview User Dashboard
+                My Personal Dashboard
               </button>
               <button
                 type="button"
@@ -236,7 +247,15 @@ export function App() {
         </header>
 
         <main className="flex-1 px-3 py-5 sm:p-6 overflow-y-auto">
-          <AdminView currentUser={currentUser} />
+          <AdminView
+            currentUser={currentUser}
+            onOpenPersonalDashboard={() => {
+              setOwnerPreviewMode(true);
+              setActiveTab('dashboard');
+              loadPortfolio();
+            }}
+            onResetPersonalSandbox={handleResetAdminSandbox}
+          />
         </main>
       </div>
     );
@@ -249,17 +268,31 @@ export function App() {
       <BackgroundLayer activeTab={activeTab} />
 
       {isAdmin && ownerPreviewMode && (
-        <div className="bg-rose-950/90 border-b border-rose-500/30 px-4 py-2 text-xs flex items-center justify-between gap-3 z-50">
-          <span className="font-mono text-rose-200">
-            Owner Preview Mode — Viewing the Investor Dashboard as seen by regular users
-          </span>
-          <button
-            type="button"
-            onClick={() => setOwnerPreviewMode(false)}
-            className="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] transition-colors shrink-0"
-          >
-            Return to Owner Console
-          </button>
+        <div className="bg-slate-900/95 border-b border-cyan-500/30 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-3 z-50">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-mono font-bold text-[10px]">
+              ADMIN PERSONAL DASHBOARD
+            </span>
+            <span className="font-mono text-slate-300 text-[11px]">
+              Isolated Admin Sandbox — Test stocks, F&amp;O, wallet, IPOs &amp; portfolio without affecting user metrics
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleResetAdminSandbox}
+              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 font-bold text-[11px] transition-colors"
+            >
+              Reset Test Wallet (₹5L)
+            </button>
+            <button
+              type="button"
+              onClick={() => setOwnerPreviewMode(false)}
+              className="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] transition-colors"
+            >
+              Return to Owner Console
+            </button>
+          </div>
         </div>
       )}
       

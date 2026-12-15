@@ -152,136 +152,168 @@ const findUserHolding = (holdings, cleanedSymbol) => {
   });
 };
 
+const isAdminUserId = (userId) => parseInt(userId, 10) === ADMIN_ACCOUNT.id;
+
+const createDefaultSessionData = (parsedId, initialBalanceOverride = null) => {
+  const isAdminSession = parsedId === ADMIN_ACCOUNT.id;
+  const startingBalance =
+    initialBalanceOverride !== null && Number.isFinite(initialBalanceOverride)
+      ? initialBalanceOverride
+      : (isAdminSession ? ADMIN_ACCOUNT.availableBalance : 125000.00);
+
+  return {
+    id: parsedId,
+    firstname: isAdminSession ? ADMIN_ACCOUNT.firstname : "Rahul",
+    lastname: isAdminSession ? ADMIN_ACCOUNT.lastname : "Sharma",
+    email: isAdminSession ? ADMIN_ACCOUNT.email : "rahul.sharma@investor.in",
+    role: isAdminSession ? "admin" : "user",
+    password: isAdminSession ? ADMIN_ACCOUNT.password : "",
+    mobile: isAdminSession ? ADMIN_ACCOUNT.mobile : "9876543210",
+    pan: isAdminSession ? ADMIN_ACCOUNT.pan : "ABCDE1234F",
+    address: isAdminSession ? ADMIN_ACCOUNT.address : "A-404, Tech Park Heights, BKC, Mumbai - 400051",
+    availableBalance: startingBalance,
+    holdings: isAdminSession
+      ? [
+          { stock_name: "RELIANCE.NS", symbol: "RELIANCE.NS", purchase_price: 2820.00, avgPrice: 2820.00, qty: 10, investmentValue: 28200.00, status: 1 },
+          { stock_name: "TCS.NS", symbol: "TCS.NS", purchase_price: 3550.00, avgPrice: 3550.00, qty: 5, investmentValue: 17750.00, status: 1 }
+        ]
+      : [
+          { stock_name: "TCS.NS", symbol: "TCS.NS", purchase_price: 3550.00, avgPrice: 3550.00, qty: 120, investmentValue: 426000.00, status: 1 },
+          { stock_name: "RELIANCE.NS", symbol: "RELIANCE.NS", purchase_price: 2820.00, avgPrice: 2820.00, qty: 85, investmentValue: 239700.00, status: 1 },
+          { stock_name: "HDFCBANK.NS", symbol: "HDFCBANK.NS", purchase_price: 1510.00, avgPrice: 1510.00, qty: 120, investmentValue: 181200.00, status: 1 }
+        ],
+    mfHoldings: isAdminSession
+      ? []
+      : [
+          {
+            id: 1,
+            fundId: "mf-1",
+            fundName: "Parag Parikh Flexi Cap Fund Direct-Growth",
+            category: "Flexi Cap",
+            folioNumber: "FOLIO-PPF-88219",
+            units: 339.9433,
+            investedAmount: 25000.00,
+            averageNav: 73.54,
+            currentNav: 88.25,
+            currentValue: 30000.00,
+            purchaseDate: "2024-03-15"
+          },
+          {
+            id: 2,
+            fundId: "mf-5",
+            fundName: "SBI Nifty 50 Index Fund Direct-Growth",
+            category: "Index Funds",
+            folioNumber: "FOLIO-SBI-44129",
+            units: 102.5641,
+            investedAmount: 20000.00,
+            averageNav: 195.00,
+            currentNav: 218.45,
+            currentValue: 22405.13,
+            purchaseDate: "2024-05-10"
+          }
+        ],
+    sipPlans: isAdminSession
+      ? []
+      : [
+          {
+            id: 1,
+            sipCode: "SIP-PPF-001",
+            fundId: "mf-1",
+            fundName: "Parag Parikh Flexi Cap Fund Direct-Growth",
+            frequency: "MONTHLY",
+            installmentAmount: 5000.00,
+            sipDay: 10,
+            durationMonths: 36,
+            expectedReturn: 15.00,
+            status: "ACTIVE",
+            installmentsPaid: 6,
+            totalInvested: 30000.00,
+            unitsAllocated: 365.1250,
+            currentNav: 88.25,
+            currentValue: 32222.28,
+            nextInstallmentDate: "2026-11-10",
+            startDate: "2024-05-10"
+          },
+          {
+            id: 2,
+            sipCode: "SIP-SBI-002",
+            fundId: "mf-5",
+            fundName: "SBI Nifty 50 Index Fund Direct-Growth",
+            frequency: "MONTHLY",
+            installmentAmount: 3000.00,
+            sipDay: 15,
+            durationMonths: 60,
+            expectedReturn: 13.00,
+            status: "ACTIVE",
+            installmentsPaid: 4,
+            totalInvested: 12000.00,
+            unitsAllocated: 56.4020,
+            currentNav: 218.45,
+            currentValue: 12321.02,
+            nextInstallmentDate: "2026-11-15",
+            startDate: "2024-07-15"
+          }
+        ],
+    ipoApplications: isAdminSession
+      ? []
+      : [
+          {
+            id: 1,
+            applicationNo: "IPO-APP-2026-1001",
+            ipoId: "ipo-1",
+            company: "Swiggy Limited",
+            investorCategory: "RETAIL",
+            lots: 1,
+            bidPrice: 390.00,
+            totalAmount: 14820.00,
+            upiId: "rahul@okaxis",
+            status: "ALLOTTED",
+            allottedShares: 38,
+            refundAmount: 0.00,
+            appliedAt: "2024-11-06T10:30:00Z"
+          }
+        ],
+    transactions: [
+      {
+        id: "DEP_INIT",
+        payment_date: new Date().toISOString(),
+        payment_id: isAdminSession ? "ADMIN_SANDBOX_INIT" : "DEP_10001",
+        description: isAdminSession ? "Admin Personal Testing Wallet Initialized" : "Welcome Wallet Fund Bonus",
+        status: "COMPLETED",
+        debit: 0,
+        credit: startingBalance
+      }
+    ],
+    watchlist: ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK"],
+    orders: isAdminSession
+      ? []
+      : [
+          { id: 1, symbol: "RELIANCE.NS", exchange: "NSE", type: "BUY", order_category: "LIMIT", qty: 85, price: 2820.00, status: "EXECUTED", time: new Date().toISOString(), executed_price: 2820.00, charges: 25.50 },
+          { id: 2, symbol: "TCS.NS", exchange: "NSE", type: "BUY", order_category: "MARKET", qty: 120, price: 3550.00, status: "EXECUTED", time: new Date().toISOString(), executed_price: 3550.00, charges: 18.20 }
+        ],
+    fnoPositions: [],
+    fnoOrders: [],
+    bankAccounts: [
+      {
+        id: isAdminSession ? 'BANK_ADMIN_1' : 'BANK_DEFAULT_1',
+        accountHolder: isAdminSession ? `${ADMIN_ACCOUNT.firstname} ${ADMIN_ACCOUNT.lastname}` : 'Rahul Sharma',
+        bankName: 'HDFC Bank',
+        maskedAccount: isAdminSession ? 'XXXX-XXXX-9001' : 'XXXX-XXXX-4821',
+        ifsc: 'HDFC0000240',
+        isPrimary: true,
+        verified: true
+      }
+    ],
+    brokerSession: null,
+    tradingMode: 'PAPER'
+  };
+};
+
 const getUserSessionData = (userId) => {
   const parsedId = parseInt(userId, 10) || 1;
   let user = IN_MEMORY_USERS.find(u => u.id === parsedId);
   if (!user) {
-    const isAdminSession = parsedId === ADMIN_ACCOUNT.id;
-    user = {
-      id: parsedId,
-      firstname: isAdminSession ? ADMIN_ACCOUNT.firstname : "Rahul",
-      lastname: isAdminSession ? ADMIN_ACCOUNT.lastname : "Sharma",
-      email: isAdminSession ? ADMIN_ACCOUNT.email : "rahul.sharma@investor.in",
-      role: isAdminSession ? "admin" : "user",
-      password: isAdminSession ? ADMIN_ACCOUNT.password : "",
-      mobile: isAdminSession ? ADMIN_ACCOUNT.mobile : "9876543210",
-      pan: isAdminSession ? ADMIN_ACCOUNT.pan : "ABCDE1234F",
-      address: isAdminSession ? ADMIN_ACCOUNT.address : "A-404, Tech Park Heights, BKC, Mumbai - 400051",
-      availableBalance: isAdminSession ? ADMIN_ACCOUNT.availableBalance : 125000.00,
-      holdings: [
-        { stock_name: "TCS.NS", symbol: "TCS.NS", purchase_price: 3550.00, avgPrice: 3550.00, qty: 120, investmentValue: 426000.00, status: 1 },
-        { stock_name: "RELIANCE.NS", symbol: "RELIANCE.NS", purchase_price: 2820.00, avgPrice: 2820.00, qty: 85, investmentValue: 239700.00, status: 1 },
-        { stock_name: "HDFCBANK.NS", symbol: "HDFCBANK.NS", purchase_price: 1510.00, avgPrice: 1510.00, qty: 120, investmentValue: 181200.00, status: 1 }
-      ],
-      mfHoldings: [
-        {
-          id: 1,
-          fundId: "mf-1",
-          fundName: "Parag Parikh Flexi Cap Fund Direct-Growth",
-          category: "Flexi Cap",
-          folioNumber: "FOLIO-PPF-88219",
-          units: 339.9433,
-          investedAmount: 25000.00,
-          averageNav: 73.54,
-          currentNav: 88.25,
-          currentValue: 30000.00,
-          purchaseDate: "2024-03-15"
-        },
-        {
-          id: 2,
-          fundId: "mf-5",
-          fundName: "SBI Nifty 50 Index Fund Direct-Growth",
-          category: "Index Funds",
-          folioNumber: "FOLIO-SBI-44129",
-          units: 102.5641,
-          investedAmount: 20000.00,
-          averageNav: 195.00,
-          currentNav: 218.45,
-          currentValue: 22405.13,
-          purchaseDate: "2024-05-10"
-        }
-      ],
-      sipPlans: [
-        {
-          id: 1,
-          sipCode: "SIP-PPF-001",
-          fundId: "mf-1",
-          fundName: "Parag Parikh Flexi Cap Fund Direct-Growth",
-          frequency: "MONTHLY",
-          installmentAmount: 5000.00,
-          sipDay: 10,
-          durationMonths: 36,
-          expectedReturn: 15.00,
-          status: "ACTIVE",
-          installmentsPaid: 6,
-          totalInvested: 30000.00,
-          unitsAllocated: 365.1250,
-          currentNav: 88.25,
-          currentValue: 32222.28,
-          nextInstallmentDate: "2026-11-10",
-          startDate: "2024-05-10"
-        },
-        {
-          id: 2,
-          sipCode: "SIP-SBI-002",
-          fundId: "mf-5",
-          fundName: "SBI Nifty 50 Index Fund Direct-Growth",
-          frequency: "MONTHLY",
-          installmentAmount: 3000.00,
-          sipDay: 15,
-          durationMonths: 60,
-          expectedReturn: 13.00,
-          status: "ACTIVE",
-          installmentsPaid: 4,
-          totalInvested: 12000.00,
-          unitsAllocated: 56.4020,
-          currentNav: 218.45,
-          currentValue: 12321.02,
-          nextInstallmentDate: "2026-11-15",
-          startDate: "2024-07-15"
-        }
-      ],
-      ipoApplications: [
-        {
-          id: 1,
-          applicationNo: "IPO-APP-2026-1001",
-          ipoId: "ipo-1",
-          company: "Swiggy Limited",
-          investorCategory: "RETAIL",
-          lots: 1,
-          bidPrice: 390.00,
-          totalAmount: 14820.00,
-          upiId: "rahul@okaxis",
-          status: "ALLOTTED",
-          allottedShares: 38,
-          refundAmount: 0.00,
-          appliedAt: "2024-11-06T10:30:00Z"
-        }
-      ],
-      transactions: [
-        { id: "DEP_INIT", payment_date: new Date().toISOString(), payment_id: "DEP_10001", description: "Welcome Wallet Fund Bonus", status: "COMPLETED", debit: 0, credit: 125000.00 }
-      ],
-      watchlist: ["RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK"],
-      orders: [
-        { id: 1, symbol: "RELIANCE.NS", exchange: "NSE", type: "BUY", order_category: "LIMIT", qty: 85, price: 2820.00, status: "EXECUTED", time: new Date().toISOString(), executed_price: 2820.00, charges: 25.50 },
-        { id: 2, symbol: "TCS.NS", exchange: "NSE", type: "BUY", order_category: "MARKET", qty: 120, price: 3550.00, status: "EXECUTED", time: new Date().toISOString(), executed_price: 3550.00, charges: 18.20 }
-      ],
-      fnoPositions: [],
-      fnoOrders: [],
-      bankAccounts: [
-        {
-          id: 'BANK_DEFAULT_1',
-          accountHolder: 'Rahul Sharma',
-          bankName: 'HDFC Bank',
-          maskedAccount: 'XXXX-XXXX-4821',
-          ifsc: 'HDFC0000240',
-          isPrimary: true,
-          verified: true
-        }
-      ],
-      brokerSession: null,
-      tradingMode: 'PAPER'
-    };
+    user = createDefaultSessionData(parsedId);
     IN_MEMORY_USERS.push(user);
   }
   return user;
@@ -289,6 +321,9 @@ const getUserSessionData = (userId) => {
 
 const syncUserBalanceAndTxnsFromDb = async (userId) => {
   const user = getUserSessionData(userId);
+  if (isAdminUserId(userId)) {
+    return user;
+  }
   try {
     const [userRows] = await db.query(
       "SELECT firstname, lastname, email, mobile_number, PANCARD_number, address, available_balance FROM users WHERE id=?",
@@ -1670,8 +1705,77 @@ app.post('/api/orders/estimate', (req, res) => {
 });
 
 // === PORTFOLIO & HOLDINGS ===
+const buildSessionPortfolioPayload = async (userId) => {
+  const user = getUserSessionData(userId);
+  const holdings = [];
+  let totalInvestment = 0;
+  let currentPortfolioValue = 0;
+  let todaysProfit = 0;
+
+  for (const h of user.holdings) {
+    const hSym = getHoldingSymbol(h);
+    const hAvg = getHoldingAvgPrice(h);
+    const liveData = await fetchYahooPrice(hSym);
+    const currentPrice = liveData ? liveData.price : hAvg;
+    const dayChange = liveData ? liveData.change : 0;
+
+    const qty = parseInt(h.qty, 10) || 0;
+    const investmentValue = parseFloat(h.investmentValue ?? (qty * hAvg)) || 0;
+    const currentValue = qty * currentPrice;
+    const pnl = currentValue - investmentValue;
+    const pnlPercent = investmentValue > 0 ? (pnl / investmentValue) * 100 : 0;
+
+    totalInvestment += investmentValue;
+    currentPortfolioValue += currentValue;
+    todaysProfit += qty * dayChange;
+
+    holdings.push({
+      symbol: hSym,
+      name: liveData ? liveData.symbol + " Ltd" : hSym + " Equity",
+      qty,
+      avgPrice: parseFloat(hAvg.toFixed(2)),
+      currentPrice: parseFloat(currentPrice.toFixed(2)),
+      investmentValue: parseFloat(investmentValue.toFixed(2)),
+      currentValue: parseFloat(currentValue.toFixed(2)),
+      pnl: parseFloat(pnl.toFixed(2)),
+      pnlPercent: parseFloat(pnlPercent.toFixed(2)),
+      dayChange: parseFloat(dayChange.toFixed(2)),
+      exchange: liveData ? liveData.exchange : (hSym.endsWith('.BO') ? 'BSE' : 'NSE')
+    });
+  }
+
+  const totalProfit = currentPortfolioValue - totalInvestment;
+  const totalProfitPercent = totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
+  const todaysProfitPercent = (currentPortfolioValue - todaysProfit) > 0
+    ? (todaysProfit / (currentPortfolioValue - todaysProfit)) * 100
+    : 0;
+
+  return {
+    profile: {
+      name: `${user.firstname} ${user.lastname}`,
+      email: user.email,
+      pan: user.pan,
+      kycStatus: "VERIFIED",
+      availableBalance: parseFloat(user.availableBalance.toFixed(2)),
+      totalInvestment: parseFloat(totalInvestment.toFixed(2)),
+      currentPortfolioValue: parseFloat(currentPortfolioValue.toFixed(2)),
+      todaysProfit: parseFloat(todaysProfit.toFixed(2)),
+      todaysProfitPercent: parseFloat(todaysProfitPercent.toFixed(2)),
+      totalProfit: parseFloat(totalProfit.toFixed(2)),
+      totalProfitPercent: parseFloat(totalProfitPercent.toFixed(2)),
+      buyingPower: parseFloat((user.availableBalance * 2).toFixed(2))
+    },
+    holdings,
+    orders: user.orders || []
+  };
+};
+
 app.get('/api/portfolio', authenticateToken, async (req, res) => {
   const userId = req.user.id;
+  if (isAdminUserId(userId)) {
+    const portfolio = await buildSessionPortfolioPayload(userId);
+    return res.json({ success: true, portfolio });
+  }
   try {
     // 1. Fetch user available balance
     const [userRow] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
@@ -1776,71 +1880,10 @@ app.get('/api/portfolio', authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.warn("Portfolio Fetch DB Query failed, using in-memory fallbacks:", err.message);
-    const user = getUserSessionData(userId);
-    
-    const holdings = [];
-    let totalInvestment = 0;
-    let currentPortfolioValue = 0;
-    let todaysProfit = 0;
-
-    for (const h of user.holdings) {
-      const hSym = getHoldingSymbol(h);
-      const hAvg = getHoldingAvgPrice(h);
-      const liveData = await fetchYahooPrice(hSym);
-      const currentPrice = liveData ? liveData.price : hAvg;
-      const dayChange = liveData ? liveData.change : 0;
-      
-      const qty = parseInt(h.qty, 10) || 0;
-      const investmentValue = parseFloat(h.investmentValue ?? (qty * hAvg)) || 0;
-      const currentValue = qty * currentPrice;
-      const pnl = currentValue - investmentValue;
-      const pnlPercent = investmentValue > 0 ? (pnl / investmentValue) * 100 : 0;
-
-      totalInvestment += investmentValue;
-      currentPortfolioValue += currentValue;
-      todaysProfit += qty * dayChange;
-
-      holdings.push({
-        symbol: hSym,
-        name: liveData ? liveData.symbol + " Ltd" : hSym + " Equity",
-        qty,
-        avgPrice: parseFloat(hAvg.toFixed(2)),
-        currentPrice: parseFloat(currentPrice.toFixed(2)),
-        investmentValue: parseFloat(investmentValue.toFixed(2)),
-        currentValue: parseFloat(currentValue.toFixed(2)),
-        pnl: parseFloat(pnl.toFixed(2)),
-        pnlPercent: parseFloat(pnlPercent.toFixed(2)),
-        dayChange: parseFloat(dayChange.toFixed(2)),
-        exchange: liveData ? liveData.exchange : (hSym.endsWith('.BO') ? 'BSE' : 'NSE')
-      });
-    }
-
-    const totalProfit = currentPortfolioValue - totalInvestment;
-    const totalProfitPercent = totalInvestment > 0 ? (totalProfit / totalInvestment) * 100 : 0;
-    const todaysProfitPercent = (currentPortfolioValue - todaysProfit) > 0 
-      ? (todaysProfit / (currentPortfolioValue - todaysProfit)) * 100 
-      : 0;
-
+    const portfolio = await buildSessionPortfolioPayload(userId);
     res.json({
       success: true,
-      portfolio: {
-        profile: {
-          name: `${user.firstname} ${user.lastname}`,
-          email: user.email,
-          pan: user.pan,
-          kycStatus: "VERIFIED",
-          availableBalance: parseFloat(user.availableBalance.toFixed(2)),
-          totalInvestment: parseFloat(totalInvestment.toFixed(2)),
-          currentPortfolioValue: parseFloat(currentPortfolioValue.toFixed(2)),
-          todaysProfit: parseFloat(todaysProfit.toFixed(2)),
-          todaysProfitPercent: parseFloat(todaysProfitPercent.toFixed(2)),
-          totalProfit: parseFloat(totalProfit.toFixed(2)),
-          totalProfitPercent: parseFloat(totalProfitPercent.toFixed(2)),
-          buyingPower: parseFloat((user.availableBalance * 2).toFixed(2))
-        },
-        holdings,
-        orders: user.orders || []
-      }
+      portfolio
     });
   }
 });
@@ -1887,6 +1930,9 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
   const totalAmountNeeded = estimate.estimatedTotalAmount;
 
   try {
+    if (isAdminUserId(userId)) {
+      throw new Error('Admin personal sandbox executes in isolated session store');
+    }
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
@@ -2083,6 +2129,9 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
 app.get('/api/watchlist', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   try {
+    if (isAdminUserId(userId)) {
+      throw new Error('Admin personal watchlist uses isolated session store');
+    }
     const [rows] = await db.query("SELECT symbol FROM watchlist WHERE user_id=?", [userId]);
     const symbols = rows.map(r => r.symbol);
     
@@ -2129,6 +2178,9 @@ app.post('/api/watchlist', authenticateToken, async (req, res) => {
   const symClean = symbol.toUpperCase().trim();
 
   try {
+    if (isAdminUserId(userId)) {
+      throw new Error('Admin personal watchlist uses isolated session store');
+    }
     await db.query("INSERT IGNORE INTO watchlist (user_id, symbol) VALUES (?, ?)", [userId, symClean]);
     res.json({ success: true, message: `${symClean} added to watchlist` });
   } catch (err) {
@@ -2147,6 +2199,9 @@ app.delete('/api/watchlist/:symbol', authenticateToken, async (req, res) => {
   const symbol = req.params.symbol.toUpperCase();
 
   try {
+    if (isAdminUserId(userId)) {
+      throw new Error('Admin personal watchlist uses isolated session store');
+    }
     await db.query("DELETE FROM watchlist WHERE user_id=? AND symbol=?", [userId, symbol]);
     res.json({ success: true, message: `${symbol} removed from watchlist` });
   } catch (err) {
@@ -2171,19 +2226,21 @@ app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
   const txnId = `DEP_${Math.floor(10000 + Math.random() * 90000)}`;
   let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
 
-  try {
-    await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
-    await db.query(
-      "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-      [numAmt, txnId, `Deposit via ${method || 'UPI'}`, userId]
-    );
+  if (!isAdminUserId(userId)) {
+    try {
+      await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
+      await db.query(
+        "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+        [numAmt, txnId, `Deposit via ${method || 'UPI'}`, userId]
+      );
 
-    const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    if (rows && rows[0]) {
-      finalBalance = parseFloat(rows[0].available_balance);
+      const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      if (rows && rows[0]) {
+        finalBalance = parseFloat(rows[0].available_balance);
+      }
+    } catch (err) {
+      console.warn("Funds deposit DB update failed, executing in-memory fallback:", err.message);
     }
-  } catch (err) {
-    console.warn("Funds deposit DB update failed, executing in-memory fallback:", err.message);
   }
 
   user.availableBalance = finalBalance;
@@ -2219,26 +2276,28 @@ app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
   let finalBalance = null;
   let dbInsufficient = false;
 
-  try {
-    const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    if (userRows && userRows[0]) {
-      const dbBalance = parseFloat(userRows[0].available_balance);
-      if (dbBalance < numAmt) {
-        dbInsufficient = true;
-      } else {
-        await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
-        await db.query(
-          "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-          [numAmt, txnId, `IMPS Withdrawal to ${targetLabel}`, userId]
-        );
-        const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-        if (rows && rows[0]) {
-          finalBalance = parseFloat(rows[0].available_balance);
+  if (!isAdminUserId(userId)) {
+    try {
+      const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      if (userRows && userRows[0]) {
+        const dbBalance = parseFloat(userRows[0].available_balance);
+        if (dbBalance < numAmt) {
+          dbInsufficient = true;
+        } else {
+          await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
+          await db.query(
+            "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+            [numAmt, txnId, `IMPS Withdrawal to ${targetLabel}`, userId]
+          );
+          const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+          if (rows && rows[0]) {
+            finalBalance = parseFloat(rows[0].available_balance);
+          }
         }
       }
+    } catch (err) {
+      console.warn("Funds withdrawal DB update failed, executing in-memory fallback:", err.message);
     }
-  } catch (err) {
-    console.warn("Funds withdrawal DB update failed, executing in-memory fallback:", err.message);
   }
 
   if (dbInsufficient) {
@@ -2525,15 +2584,17 @@ app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
     status: 'COMPLETED'
   });
 
-  // Try saving to MySQL if active
-  try {
-    await db.query(
-      "INSERT INTO ipo_applications (application_no, user_id, ipo_id, company, investor_category, lots, bid_price, total_amount, upi_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPLIED')",
-      [applicationNo, userId, ipoId, ipo.company, investorCategory, lotsCount, bidPrice, totalAmount, upiId]
-    );
-    await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [totalAmount, userId]);
-  } catch (dbErr) {
-    // In-memory handled
+  // Try saving to MySQL if active (skip for isolated admin personal sandbox)
+  if (!isAdminUserId(userId)) {
+    try {
+      await db.query(
+        "INSERT INTO ipo_applications (application_no, user_id, ipo_id, company, investor_category, lots, bid_price, total_amount, upi_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPLIED')",
+        [applicationNo, userId, ipoId, ipo.company, investorCategory, lotsCount, bidPrice, totalAmount, upiId]
+      );
+      await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [totalAmount, userId]);
+    } catch (dbErr) {
+      // In-memory handled
+    }
   }
 
   res.json({
@@ -2547,10 +2608,12 @@ app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
 app.get('/api/ipos/my-applications', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const user = getUserSessionData(userId);
-  try {
-    const [rows] = await db.query("SELECT * FROM ipo_applications WHERE user_id=? ORDER BY applied_at DESC", [userId]);
-    if (rows.length > 0) return res.json({ success: true, data: rows });
-  } catch (e) {}
+  if (!isAdminUserId(userId)) {
+    try {
+      const [rows] = await db.query("SELECT * FROM ipo_applications WHERE user_id=? ORDER BY applied_at DESC", [userId]);
+      if (rows.length > 0) return res.json({ success: true, data: rows });
+    } catch (e) {}
+  }
   res.json({ success: true, data: user.ipoApplications || [] });
 });
 
@@ -3180,6 +3243,148 @@ app.delete('/api/admin/announcements/:id', authenticateToken, requireAdmin, (req
   res.json({ success: true, message: "Announcement deleted" });
 });
 
+app.post('/api/admin/personal/reset', authenticateToken, requireAdmin, (req, res) => {
+  const requestedBalance = parseFloat(req.body?.initialBalance);
+  const nextBalance =
+    !isNaN(requestedBalance) && requestedBalance >= 0
+      ? requestedBalance
+      : ADMIN_ACCOUNT.availableBalance;
+
+  const freshAdminSession = createDefaultSessionData(ADMIN_ACCOUNT.id, nextBalance);
+  const existingIdx = IN_MEMORY_USERS.findIndex(u => u.id === ADMIN_ACCOUNT.id);
+  if (existingIdx !== -1) {
+    IN_MEMORY_USERS[existingIdx] = freshAdminSession;
+  } else {
+    IN_MEMORY_USERS.push(freshAdminSession);
+  }
+
+  return res.json({
+    success: true,
+    message: `Admin personal sandbox reset with ₹${nextBalance.toLocaleString('en-IN')} balance.`,
+    availableBalance: freshAdminSession.availableBalance,
+    holdingsCount: freshAdminSession.holdings.length,
+    ordersCount: freshAdminSession.orders.length
+  });
+});
+
+app.get('/api/admin/health-check', authenticateToken, requireAdmin, async (req, res) => {
+  const checks = [];
+
+  // 1. MySQL Database Connectivity
+  const dbStart = Date.now();
+  try {
+    await db.query("SELECT 1 AS ok");
+    const [countRows] = await db.query("SELECT COUNT(*) AS total FROM users");
+    const dbUsersCount = countRows?.[0]?.total ?? 0;
+    checks.push({
+      id: 'database',
+      name: 'MySQL Database',
+      status: 'OK',
+      latencyMs: Date.now() - dbStart,
+      detail: `Connected (${dbUsersCount} registered user rows in MySQL)`
+    });
+  } catch (err) {
+    checks.push({
+      id: 'database',
+      name: 'MySQL Database',
+      status: 'WARN',
+      latencyMs: Date.now() - dbStart,
+      detail: `Using In-Memory Sandbox (${err.message})`
+    });
+  }
+
+  // 2. Live Market Quote Feed (Yahoo Finance)
+  const quoteStart = Date.now();
+  try {
+    const quote = await fetchYahooPrice('RELIANCE');
+    checks.push({
+      id: 'market_quotes',
+      name: 'Live NSE/BSE Quote Feed',
+      status: quote && quote.price > 0 ? 'OK' : 'WARN',
+      latencyMs: Date.now() - quoteStart,
+      detail: quote && quote.price > 0
+        ? `RELIANCE live quote: ₹${quote.price.toLocaleString('en-IN')} (${quote.exchange || 'NSE'})`
+        : 'Fallback prices active (live feed unavailable)'
+    });
+  } catch (err) {
+    checks.push({
+      id: 'market_quotes',
+      name: 'Live NSE/BSE Quote Feed',
+      status: 'WARN',
+      latencyMs: Date.now() - quoteStart,
+      detail: `Fallback active (${err.message})`
+    });
+  }
+
+  // 3. Equity Directory
+  checks.push({
+    id: 'equity_directory',
+    name: 'NSE & BSE Equity Master',
+    status: ALL_STOCKS_DIRECTORY.length > 0 ? 'OK' : 'FAIL',
+    latencyMs: 0,
+    detail: `${ALL_STOCKS_DIRECTORY.length.toLocaleString('en-IN')} equities loaded (${NSE_SYMBOL_SET.size} NSE, ${BSE_SYMBOL_SET.size} BSE)`
+  });
+
+  // 4. Live Financial News RSS
+  const newsStart = Date.now();
+  try {
+    const newsItems = await fetchLiveIndianNews();
+    checks.push({
+      id: 'news_feed',
+      name: 'Financial News RSS',
+      status: Array.isArray(newsItems) && newsItems.length > 0 ? 'OK' : 'WARN',
+      latencyMs: Date.now() - newsStart,
+      detail: `${Array.isArray(newsItems) ? newsItems.length : 0} news stories available`
+    });
+  } catch (err) {
+    checks.push({
+      id: 'news_feed',
+      name: 'Financial News RSS',
+      status: 'WARN',
+      latencyMs: Date.now() - newsStart,
+      detail: `Using fallback headlines (${err.message})`
+    });
+  }
+
+  // 5. IPO & Mutual Funds Catalogs
+  checks.push({
+    id: 'catalogs',
+    name: 'IPO & Mutual Fund Catalogs',
+    status: IN_MEMORY_IPOS.length > 0 && IN_MEMORY_MUTUAL_FUNDS.length > 0 ? 'OK' : 'WARN',
+    latencyMs: 0,
+    detail: `${IN_MEMORY_IPOS.length} IPOs & ${IN_MEMORY_MUTUAL_FUNDS.length} Mutual Funds active`
+  });
+
+  // 6. Payment & OTP Integrations (status only, never expose secrets)
+  const hasRazorpay = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const hasSmtp = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+  const hasSms = Boolean((process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) || process.env.FAST2SMS_API_KEY);
+  checks.push({
+    id: 'integrations',
+    name: 'Payments & OTP Delivery',
+    status: hasRazorpay ? 'OK' : 'WARN',
+    latencyMs: 0,
+    detail: `Razorpay: ${hasRazorpay ? 'Configured' : 'Simulated'} | Email OTP: ${hasSmtp ? 'SMTP Active' : 'Console/Test Mode'} | SMS OTP: ${hasSms ? 'Active' : 'Console/Test Mode'}`
+  });
+
+  // 7. Admin Personal Sandbox
+  const adminSession = getUserSessionData(ADMIN_ACCOUNT.id);
+  checks.push({
+    id: 'admin_sandbox',
+    name: 'Admin Personal Sandbox',
+    status: 'OK',
+    latencyMs: 0,
+    detail: `Balance: ₹${Number(adminSession.availableBalance || 0).toLocaleString('en-IN')} | Holdings: ${(adminSession.holdings || []).length} | Orders: ${(adminSession.orders || []).length} | F&O: ${(adminSession.fnoPositions || []).length}`
+  });
+
+  return res.json({
+    success: true,
+    checkedAt: new Date().toISOString(),
+    overallStatus: checks.some(c => c.status === 'FAIL') ? 'DEGRADED' : 'HEALTHY',
+    checks
+  });
+});
+
 // ============================================================
 // 7. AI INSIGHTS & TRANSACTIONS
 // ============================================================
@@ -3561,18 +3766,20 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
 
   const user = getUserSessionData(userId);
   let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
-  try {
-    await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
-    await db.query(
-      "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-      [numAmt, razorpay_payment_id || `RZP_${Date.now()}`, `Deposit via ${method}`, userId]
-    );
-    const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
-    if (rows && rows[0]) {
-      finalBalance = parseFloat(rows[0].available_balance);
+  if (!isAdminUserId(userId)) {
+    try {
+      await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
+      await db.query(
+        "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+        [numAmt, razorpay_payment_id || `RZP_${Date.now()}`, `Deposit via ${method}`, userId]
+      );
+      const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      if (rows && rows[0]) {
+        finalBalance = parseFloat(rows[0].available_balance);
+      }
+    } catch (err) {
+      // fallback to in-memory session store
     }
-  } catch (err) {
-    // fallback to in-memory session store
   }
 
   user.availableBalance = finalBalance;
