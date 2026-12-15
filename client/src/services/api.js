@@ -607,6 +607,49 @@ export const withdrawFunds = async (amount) => {
 // ==========================================
 // 1. IPO APIS WITH RESILIENT FALLBACKS
 // ==========================================
+const IPO_MONTH_MAP = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+};
+
+const resolveFallbackIpoStatus = (ipo) => {
+  if (!ipo) return 'UPCOMING';
+  if (ipo.manualStatusOverride && ipo.status) return String(ipo.status).toUpperCase();
+  const parse = (str) => {
+    if (!str || typeof str !== 'string') return null;
+    const parts = str.trim().split(/\s+/);
+    if (parts.length !== 3) return null;
+    const d = parseInt(parts[0], 10);
+    const m = IPO_MONTH_MAP[parts[1].slice(0, 3).toLowerCase()];
+    const y = parseInt(parts[2], 10);
+    if (isNaN(d) || m === undefined || isNaN(y)) return null;
+    return Date.UTC(y, m, d);
+  };
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  const todayMs = Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate());
+  const openMs = parse(ipo.openDate);
+  const closeMs = parse(ipo.closeDate);
+  const listingMs = parse(ipo.listingDate);
+  if (openMs !== null && closeMs !== null) {
+    if (todayMs < openMs) return 'UPCOMING';
+    if (todayMs <= closeMs) return 'OPEN';
+    const hasListingPrice = ipo.listingPrice !== undefined && ipo.listingPrice !== null && !isNaN(Number(ipo.listingPrice));
+    if (hasListingPrice || (listingMs !== null && todayMs > listingMs && ipo.status === 'LISTED')) {
+      return 'LISTED';
+    }
+    return 'CLOSED';
+  }
+  return String(ipo.status || 'UPCOMING').toUpperCase();
+};
+
+const enrichFallbackIpo = (ipo) => {
+  const status = resolveFallbackIpoStatus(ipo);
+  const listingGainPercent = (status === 'LISTED' && ipo.listingPrice && ipo.maxPrice)
+    ? parseFloat((((ipo.listingPrice - ipo.maxPrice) / ipo.maxPrice) * 100).toFixed(2))
+    : null;
+  return { ...ipo, status, listingGainPercent };
+};
+
 export const fetchIpos = async (status = 'ALL', search = '') => {
   try {
     let url = `${API_BASE_URL}/ipos?status=${encodeURIComponent(status)}`;
@@ -621,13 +664,17 @@ export const fetchIpos = async (status = 'ALL', search = '') => {
   }
 
   // Resilient fallback dataset
-  let list = [...INDIAN_IPOS];
+  let list = INDIAN_IPOS.map(enrichFallbackIpo);
   if (status && status !== 'ALL') {
     list = list.filter(i => i.status.toUpperCase() === status.toUpperCase());
   }
   if (search) {
     const q = search.toLowerCase();
-    list = list.filter(i => i.company.toLowerCase().includes(q) || i.symbol.toLowerCase().includes(q));
+    list = list.filter(i =>
+      i.company.toLowerCase().includes(q) ||
+      i.symbol.toLowerCase().includes(q) ||
+      (i.ipoName && i.ipoName.toLowerCase().includes(q))
+    );
   }
   return list;
 };
@@ -640,7 +687,7 @@ export const fetchIpoDetails = async (id) => {
   } catch (err) {
     console.warn(`Backend IPO details unavailable for ${id}, using fallback:`, err.message);
   }
-  return INDIAN_IPOS.find(i => i.id === id) || INDIAN_IPOS[0];
+  return enrichFallbackIpo(INDIAN_IPOS.find(i => i.id === id) || INDIAN_IPOS[0]);
 };
 
 export const applyIpo = async (payload) => {

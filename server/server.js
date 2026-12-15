@@ -1976,25 +1976,107 @@ async function fetchLiveIndianNews() {
 // ============================================================
 // 1. IPO MODULE ENDPOINTS
 // ============================================================
-app.get('/api/ipos', (req, res) => {
+const IPO_MONTH_MAP = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+};
+
+function parseIpoDateStr(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return null;
+  const parts = dateStr.trim().split(/\s+/);
+  if (parts.length !== 3) return null;
+  const day = parseInt(parts[0], 10);
+  const month = IPO_MONTH_MAP[parts[1].slice(0, 3).toLowerCase()];
+  const year = parseInt(parts[2], 10);
+  if (isNaN(day) || month === undefined || isNaN(year)) return null;
+  return Date.UTC(year, month, day);
+}
+
+function getTodayIstUtcMs() {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate());
+}
+
+function resolveIpoStatus(ipo) {
+  if (!ipo) return 'UPCOMING';
+  if (ipo.manualStatusOverride && ipo.status) return String(ipo.status).toUpperCase();
+
+  const todayMs = getTodayIstUtcMs();
+  const openMs = parseIpoDateStr(ipo.openDate);
+  const closeMs = parseIpoDateStr(ipo.closeDate);
+  const listingMs = parseIpoDateStr(ipo.listingDate);
+
+  if (openMs !== null && closeMs !== null) {
+    if (todayMs < openMs) return 'UPCOMING';
+    if (todayMs <= closeMs) return 'OPEN';
+    const hasListingPrice = ipo.listingPrice !== undefined && ipo.listingPrice !== null && !isNaN(Number(ipo.listingPrice));
+    if (hasListingPrice || (listingMs !== null && todayMs > listingMs && ipo.status === 'LISTED')) {
+      return 'LISTED';
+    }
+    return 'CLOSED';
+  }
+  return String(ipo.status || 'UPCOMING').toUpperCase();
+}
+
+function enrichIpoRecord(ipo) {
+  const status = resolveIpoStatus(ipo);
+  const symUpper = String(ipo.symbol || '').toUpperCase();
+  const cached = livePricesCache[symUpper];
+  const currentPrice = (status === 'LISTED' && cached && cached.price > 0)
+    ? cached.price
+    : ipo.currentPrice;
+
+  const listingGainPercent = (status === 'LISTED' && ipo.listingPrice && ipo.maxPrice)
+    ? parseFloat((((ipo.listingPrice - ipo.maxPrice) / ipo.maxPrice) * 100).toFixed(2))
+    : null;
+
+  return {
+    ...ipo,
+    status,
+    currentPrice,
+    listingGainPercent,
+    isLiveMarketPrice: Boolean(status === 'LISTED' && cached && cached.price > 0)
+  };
+}
+
+app.get('/api/ipos', async (req, res) => {
   const { status, search } = req.query;
-  let ipos = [...IN_MEMORY_IPOS];
-  
+
+  // Lazily refresh live prices for NSE-listed IPOs (bounded wait so offline/slow network never stalls UI)
+  const listedNseSymbols = IN_MEMORY_IPOS
+    .filter(i => resolveIpoStatus(i) === 'LISTED' && NSE_SYMBOL_SET.has(String(i.symbol || '').toUpperCase()))
+    .map(i => String(i.symbol).toUpperCase())
+    .filter(sym => !livePricesCache[sym])
+    .slice(0, 6);
+
+  if (listedNseSymbols.length > 0 && req.query.enrich !== '0') {
+    await Promise.race([
+      Promise.allSettled(listedNseSymbols.map(sym => fetchYahooPrice(sym))),
+      new Promise(resolve => setTimeout(resolve, 1200))
+    ]);
+  }
+
+  let ipos = IN_MEMORY_IPOS.map(enrichIpoRecord);
+
   if (status && status !== 'ALL') {
     ipos = ipos.filter(i => i.status.toUpperCase() === status.toUpperCase());
   }
   if (search) {
     const q = search.toLowerCase();
-    ipos = ipos.filter(i => i.company.toLowerCase().includes(q) || i.symbol.toLowerCase().includes(q));
+    ipos = ipos.filter(i =>
+      i.company.toLowerCase().includes(q) ||
+      i.symbol.toLowerCase().includes(q) ||
+      (i.ipoName && i.ipoName.toLowerCase().includes(q))
+    );
   }
-  
+
   res.json({ success: true, count: ipos.length, data: ipos });
 });
 
 app.get('/api/ipos/:id', (req, res) => {
   const ipo = IN_MEMORY_IPOS.find(i => i.id === req.params.id);
   if (!ipo) return res.status(404).json({ success: false, message: "IPO record not found" });
-  res.json({ success: true, data: ipo });
+  res.json({ success: true, data: enrichIpoRecord(ipo) });
 });
 
 app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
@@ -2008,8 +2090,9 @@ app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
   const ipo = IN_MEMORY_IPOS.find(i => i.id === ipoId);
   if (!ipo) return res.status(404).json({ success: false, message: "IPO not found" });
 
-  if (ipo.status !== 'OPEN' && ipo.status !== 'CURRENT') {
-    return res.status(400).json({ success: false, message: `Cannot apply: IPO bidding is currently ${ipo.status}` });
+  const resolvedStatus = resolveIpoStatus(ipo);
+  if (resolvedStatus !== 'OPEN' && resolvedStatus !== 'CURRENT') {
+    return res.status(400).json({ success: false, message: `Cannot apply: IPO bidding is currently ${resolvedStatus}` });
   }
 
   const bidPrice = ipo.maxPrice;
@@ -2514,8 +2597,8 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, (req, res) => {
       totalSIPs,
       totalIPOs,
       totalTurnover: parseFloat(totalTurnover.toFixed(2)),
-      activeIposCount: IN_MEMORY_IPOS.filter(i => i.status === 'OPEN').length,
-      listedIposCount: IN_MEMORY_IPOS.filter(i => i.status === 'LISTED').length,
+      activeIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'OPEN').length,
+      listedIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'LISTED').length,
       totalMutualFundsCount: IN_MEMORY_MUTUAL_FUNDS.length,
       systemHealth: "100% OPERATIONAL"
     }
@@ -2549,17 +2632,22 @@ app.post('/api/admin/ipos', authenticateToken, requireAdmin, (req, res) => {
   const newIpo = {
     id: `ipo-${IN_MEMORY_IPOS.length + 1}`,
     ...req.body,
-    status: req.body.status || 'UPCOMING'
+    status: req.body.status || 'UPCOMING',
+    manualStatusOverride: Boolean(req.body.status)
   };
   IN_MEMORY_IPOS.unshift(newIpo);
-  res.json({ success: true, message: "New IPO added successfully", ipo: newIpo });
+  res.json({ success: true, message: "New IPO added successfully", ipo: enrichIpoRecord(newIpo) });
 });
 
 app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
   const index = IN_MEMORY_IPOS.findIndex(i => i.id === req.params.id);
   if (index === -1) return res.status(404).json({ success: false, message: "IPO not found" });
-  IN_MEMORY_IPOS[index] = { ...IN_MEMORY_IPOS[index], ...req.body };
-  res.json({ success: true, message: "IPO updated successfully", ipo: IN_MEMORY_IPOS[index] });
+  IN_MEMORY_IPOS[index] = {
+    ...IN_MEMORY_IPOS[index],
+    ...req.body,
+    manualStatusOverride: req.body.status ? true : IN_MEMORY_IPOS[index].manualStatusOverride
+  };
+  res.json({ success: true, message: "IPO updated successfully", ipo: enrichIpoRecord(IN_MEMORY_IPOS[index]) });
 });
 
 app.get('/api/admin/orders', authenticateToken, requireAdmin, (req, res) => {

@@ -32,7 +32,7 @@ export const IpoView = () => {
   const loadIpos = async () => {
     try {
       setLoading(true);
-      const data = await fetchIpos(activeTab === 'MY_APPLICATIONS' ? 'ALL' : activeTab, searchQuery);
+      const data = await fetchIpos('ALL', '');
       setIpos(data);
 
       const token = localStorage.getItem('authToken');
@@ -49,7 +49,15 @@ export const IpoView = () => {
 
   useEffect(() => {
     loadIpos();
-  }, [activeTab]);
+  }, []);
+
+  const statusCounts = {
+    ALL: ipos.length,
+    OPEN: ipos.filter(i => i.status === 'OPEN').length,
+    UPCOMING: ipos.filter(i => i.status === 'UPCOMING').length,
+    CLOSED: ipos.filter(i => i.status === 'CLOSED').length,
+    LISTED: ipos.filter(i => i.status === 'LISTED').length
+  };
 
   const handleApplySubmit = async (e) => {
     e.preventDefault();
@@ -143,11 +151,11 @@ export const IpoView = () => {
         {/* Navigation Tabs */}
         <div className="flex items-center gap-1 overflow-x-auto p-1.5 rounded-2xl bg-slate-900/80 border border-white/10 text-xs font-bold scrollbar-none">
           {[
-            { id: 'ALL', label: 'All IPOs' },
-            { id: 'OPEN', label: '🟢 Open Now' },
-            { id: 'UPCOMING', label: '⏳ Upcoming' },
-            { id: 'CLOSED', label: '🔒 Closed' },
-            { id: 'LISTED', label: '📈 Listed' },
+            { id: 'ALL', label: `All IPOs (${statusCounts.ALL})` },
+            { id: 'OPEN', label: `🟢 Open Now (${statusCounts.OPEN})` },
+            { id: 'UPCOMING', label: `⏳ Upcoming (${statusCounts.UPCOMING})` },
+            { id: 'CLOSED', label: `🔒 Closed (${statusCounts.CLOSED})` },
+            { id: 'LISTED', label: `📈 Listed (${statusCounts.LISTED})` },
             { id: 'MY_APPLICATIONS', label: `My Applications (${myApplications.length})` }
           ].map((tab) => (
             <button
@@ -341,10 +349,24 @@ export const IpoView = () => {
                     <span className="text-slate-400 flex items-center gap-1"><Clock className="w-3 h-3 text-amber-400" /> Listing Date:</span>
                     <span className="font-mono text-slate-200">{ipo.listingDate}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Total Subscription:</span>
-                    <span className="font-mono font-bold text-cyan-300">{ipo.subscription?.total || 'N/A'}</span>
-                  </div>
+                  {ipo.status === 'LISTED' && ipo.listingPrice ? (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Listing / LTP:</span>
+                      <span className="font-mono font-bold">
+                        <span className="text-white">₹{Number(ipo.listingPrice).toLocaleString('en-IN')}</span>
+                        {ipo.maxPrice ? (
+                          <span className={`ml-1.5 ${ipo.listingPrice >= ipo.maxPrice ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            ({ipo.listingPrice >= ipo.maxPrice ? '+' : ''}{(((ipo.listingPrice - ipo.maxPrice) / ipo.maxPrice) * 100).toFixed(1)}%)
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">Total Subscription:</span>
+                      <span className="font-mono font-bold text-cyan-300">{ipo.subscription?.total || 'N/A'}</span>
+                    </div>
+                  )}
                 </div>
 
               </div>
@@ -369,6 +391,13 @@ export const IpoView = () => {
                   >
                     Apply Now ⚡
                   </button>
+                ) : ipo.status === 'UPCOMING' ? (
+                  <button
+                    onClick={() => setSelectedIpo(ipo)}
+                    className="flex-1 py-2 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold transition-all text-center"
+                  >
+                    Opens {ipo.openDate?.slice(0, 6)}
+                  </button>
                 ) : ipo.status === 'LISTED' ? (
                   <button
                     onClick={() => {
@@ -381,9 +410,9 @@ export const IpoView = () => {
                 ) : (
                   <button
                     onClick={() => setSelectedIpo(ipo)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-slate-800/80 text-slate-400 text-xs font-semibold cursor-not-allowed text-center"
+                    className="flex-1 py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-300 text-xs font-semibold text-center"
                   >
-                    Bidding Closed
+                    Allotment / Closed
                   </button>
                 )}
               </div>
@@ -581,6 +610,30 @@ export const IpoView = () => {
                 <span className="text-emerald-400 font-bold">{formatINR(selectedIpo.minInvestment)}</span>
               </div>
             </div>
+
+            {selectedIpo.status === 'LISTED' && selectedIpo.listingPrice && (
+              <div className="grid grid-cols-3 gap-3 text-xs font-mono p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/25">
+                <div>
+                  <span className="text-[10px] text-purple-200/80 block font-sans">Listing Price</span>
+                  <span className="text-white font-bold">{formatINR(selectedIpo.listingPrice)}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-purple-200/80 block font-sans">Listing Gain</span>
+                  <span className={`font-bold ${selectedIpo.listingPrice >= selectedIpo.maxPrice ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {selectedIpo.listingPrice >= selectedIpo.maxPrice ? '+' : ''}
+                    {(((selectedIpo.listingPrice - selectedIpo.maxPrice) / selectedIpo.maxPrice) * 100).toFixed(2)}%
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-purple-200/80 block font-sans">
+                    {selectedIpo.isLiveMarketPrice ? 'Live NSE Price' : 'Current Market Price'}
+                  </span>
+                  <span className="text-cyan-300 font-bold">
+                    {selectedIpo.currentPrice ? formatINR(selectedIpo.currentPrice) : 'N/A'}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Subscription Breakdown */}
             <div className="space-y-2">
