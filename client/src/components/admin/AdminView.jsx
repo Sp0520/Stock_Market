@@ -229,22 +229,22 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
     <div className="space-y-6 max-w-7xl mx-auto pb-16">
       
       {/* Header Banner */}
-      <div className="p-6 md:p-8 rounded-3xl glass-card border border-white/10 bg-gradient-to-r from-slate-900/90 via-red-950/20 to-slate-900/90 relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+      <div className="p-5 md:p-6 rounded-xl bg-[#111622] border border-slate-800">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="px-3 py-1 rounded-full text-[11px] font-bold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> PLATFORM GOVERNANCE & ADMIN TERMINAL
+              <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5" /> OPERATIONS &amp; GOVERNANCE DESK
               </span>
-              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-white/5 text-slate-300 border border-white/10">
-                Audit Trail Protected
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-[#0b0e14] text-slate-400 border border-slate-800">
+                Audit Protected
               </span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-black text-white">
-              Platform Administration (<span className="text-rose-400">Control Panel</span>)
+            <h1 className="text-xl md:text-2xl font-bold text-white">
+              Platform Administration
             </h1>
-            <p className="text-xs md:text-sm text-slate-300 max-w-2xl mt-1 leading-relaxed">
-              Supervise platform activities, manage Indian IPO records, monitor user account limits, inspect simulated order books, and broadcast system notifications.
+            <p className="text-xs text-slate-400 max-w-2xl mt-1 leading-relaxed">
+              Manage Indian IPO records, review investor accounts and wallet limits, audit simulated order books, and verify live system health.
             </p>
           </div>
 
@@ -253,13 +253,13 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
               type="button"
               onClick={loadAdminData}
               disabled={loading}
-              className="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 flex items-center gap-1.5 font-bold transition-colors"
+              className="text-xs font-mono px-3 py-1.5 rounded-lg bg-[#0b0e14] hover:bg-slate-800 text-slate-200 border border-slate-800 flex items-center gap-1.5 font-medium transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
-            <span className="text-xs font-mono px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-2 font-bold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span className="text-xs font-mono px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-2 font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
               {stats?.systemHealth || "ONLINE"}
             </span>
           </div>
@@ -267,28 +267,32 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto scrollbar-none">
+      <div className="flex items-center gap-1.5 border-b border-slate-800 pb-2 overflow-x-auto scrollbar-none">
         {[
-          { id: 'STATS', label: '📊 System Stats', icon: Layers },
-          { id: 'USERS', label: `👥 User Management (${users.length})`, icon: Users },
-          { id: 'IPOS', label: `🚀 Manage IPOs (${ipos.length})`, icon: Rocket },
-          { id: 'IPO_APPS', label: `📝 IPO Applications (${ipoApplications.length})`, icon: ClipboardList },
-          { id: 'ORDERS', label: `📋 Order Audit (${orders.length})`, icon: History },
-          { id: 'ANNOUNCEMENTS', label: `📢 Announcements (${announcements.length})`, icon: Megaphone },
-          { id: 'HEALTH', label: '🩺 System Check', icon: Activity }
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-4 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center gap-2 ${
-              activeTab === tab.id
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                : 'text-slate-400 hover:text-white bg-slate-900/40'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+          { id: 'STATS', label: 'System Stats', icon: Layers },
+          { id: 'USERS', label: `Users (${users.length})`, icon: Users },
+          { id: 'IPOS', label: `IPOs (${ipos.length})`, icon: Rocket },
+          { id: 'IPO_APPS', label: `IPO Applications (${ipoApplications.length})`, icon: ClipboardList },
+          { id: 'ORDERS', label: `Order Audit (${orders.length})`, icon: History },
+          { id: 'ANNOUNCEMENTS', label: `Notices (${announcements.length})`, icon: Megaphone },
+          { id: 'HEALTH', label: 'System Check', icon: Activity }
+        ].map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                activeTab === tab.id
+                  ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40'
+                  : 'text-slate-400 hover:text-slate-200 bg-[#111622] border border-slate-800/70'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: SYSTEM STATS */}

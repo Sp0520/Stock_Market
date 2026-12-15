@@ -1,5 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Mail, Eye, EyeOff, User, Phone, MapPin, CreditCard, ShieldCheck, KeyRound } from 'lucide-react';
+import {
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  User,
+  Phone,
+  MapPin,
+  CreditCard,
+  ShieldCheck,
+  KeyRound,
+  TrendingUp,
+  BarChart3,
+  CheckCircle2,
+  ArrowRight,
+} from 'lucide-react';
 import { loginUser, signupUser, sendAuthOtp } from '../../services/api.js';
 import { validateLoginInput, validateSignupInput, normalizeIndianMobile } from '../../utils/authValidation.js';
 
@@ -13,11 +28,9 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
   const [otpInfo, setOtpInfo] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Login Form States
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Signup Form States
   const [signupData, setSignupData] = useState({
     firstname: '',
     lastname: '',
@@ -169,396 +182,441 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
     }));
   };
 
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 relative overflow-y-auto bg-gradient-to-tr from-[#0a0e1a] via-[#0b1021] to-[#0a0d14]">
-      {/* Subtle background glow effect */}
-      <div className="absolute top-1/4 right-1/4 w-[35rem] h-[35rem] bg-blue-500/10 rounded-full blur-[100px] pointer-events-none"></div>
-      <div className="absolute bottom-1/4 left-1/4 w-[35rem] h-[35rem] bg-cyan-500/5 rounded-full blur-[120px] pointer-events-none"></div>
+  const inputClass =
+    'w-full bg-[#0b0f18] border border-slate-700/80 rounded-lg py-2.5 px-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40 transition-colors';
 
-      <div className="w-full max-w-md my-8 relative z-10">
-        
-        {/* Brand/Logo Header */}
-        <div className="text-center mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600/30 to-cyan-500/30 border border-cyan-400/40 mx-auto flex items-center justify-center text-cyan-400 shadow-xl shadow-cyan-500/20 mb-3 animate-pulse">
-            <Lock className="w-7 h-7 text-cyan-300" />
+  return (
+    <div className="min-h-screen w-full bg-[#0b0e14] text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-10">
+      {/* Top Bar */}
+      <div className="max-w-6xl w-full mx-auto flex items-center justify-between py-2">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm">
+            F
           </div>
-          <h1 className="text-2xl font-black text-white tracking-tight uppercase">
-            TRADE<span className="text-cyan-400">FLOW</span>
-          </h1>
-          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">
-            Secure Wealth & Stock Trading Access
-          </p>
+          <span className="text-lg font-bold tracking-tight text-white">
+            Fin<span className="text-blue-400">Nexa</span>
+          </span>
+          <span className="hidden sm:inline-block text-[11px] font-mono text-slate-400 border-l border-slate-800 pl-2.5 ml-1">
+            NSE &bull; BSE &bull; F&amp;O &bull; Mutual Funds
+          </span>
         </div>
 
-        {/* Auth Glass Card */}
-        <div className="glass-card p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 bg-slate-950/40 backdrop-blur-3xl border border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl">
-          
-          <div className="text-center">
-            <h2 className="text-lg font-bold text-white">
-              {isLoginView ? 'Secure Login' : 'Create Trade Account'}
-            </h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              {isLoginView ? 'Enter credentials to access terminal' : 'Open a free virtual trading account'}
+        <button
+          type="button"
+          onClick={onContinueAsGuest}
+          className="text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg border border-slate-800 bg-[#111622] hover:bg-[#161d2d] transition-colors flex items-center gap-1.5"
+        >
+          Guest Sandbox <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Main Content */}
+      <div className="max-w-6xl w-full mx-auto my-auto py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        {/* Left Value Panel */}
+        <div className="hidden lg:flex lg:col-span-6 flex-col space-y-8 pr-4">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Two-Factor OTP Protected Terminal
+            </div>
+            <h1 className="text-3xl xl:text-4xl font-bold text-white leading-tight tracking-tight">
+              Trade Indian Equities, F&amp;O &amp; Mutual Funds from one unified desk.
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed max-w-lg">
+              Access live NSE &amp; BSE market feeds, option chain analytics, ASBA IPO applications, and real-time portfolio valuation with statutory brokerage breakdowns.
             </p>
           </div>
 
-          {errorMessage && (
-            <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-bold p-3 rounded-xl text-center">
-              ⚠️ {errorMessage}
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-[#111622] border border-slate-800/90 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <TrendingUp className="w-4 h-4 text-blue-400" />
+                7,900+ Listed Equities
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Complete NSE &amp; BSE equity directory with live quotes and candlestick charts.
+              </p>
             </div>
-          )}
-
-          {isLoginView ? (
-            /* LOGIN FORM */
-            <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
-              
-              {otpStep ? (
-                <div className="space-y-3">
-                  <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
-                      {otpInfo?.message || '6-digit OTP sent for verification'}
-                    </div>
-                    {otpInfo?.demoOtp && (
-                      <div className="font-mono text-amber-300 bg-black/30 px-2.5 py-1.5 rounded-lg border border-amber-500/20">
-                        Verification OTP (Demo Mode): <span className="font-black text-sm tracking-widest">{otpInfo.demoOtp}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-slate-300 font-semibold">Enter 6-Digit OTP</label>
-                      <button
-                        type="button"
-                        onClick={resetOtpState}
-                        className="text-[10px] text-slate-400 hover:text-white underline"
-                      >
-                        Change Email / Mobile
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      placeholder="Enter 6-digit OTP"
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full glass-input text-center font-mono tracking-[0.4em] text-base font-bold text-black bg-white"
-                    />
-                  </div>
-
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={resendCooldown > 0 || loading}
-                      onClick={requestLoginOtp}
-                      className="text-[11px] font-bold text-cyan-400 hover:underline disabled:text-slate-500 disabled:no-underline"
-                    >
-                      {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-slate-300 font-semibold">Valid Email or 10-Digit Mobile</label>
-                    <div className="relative">
-                      <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-                      <input
-                        type="text"
-                        required
-                        placeholder="name@domain.com or 10-digit mobile"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        className="w-full glass-input pl-10 text-black bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex justify-between items-center">
-                      <label className="text-slate-300 font-semibold">Password</label>
-                      <button 
-                        type="button" 
-                        onClick={() => alert("Simulated password reset: Please register a new account.")}
-                        className="text-[10px] text-cyan-400 hover:underline font-bold"
-                      >
-                        Forgot Password?
-                      </button>
-                    </div>
-                    <div className="relative">
-                      <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-                      <input
-                        type={showPassword ? "text" : "password"}
-                        required
-                        placeholder="••••••••"
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        className="w-full glass-input pl-10 pr-10 text-black bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 hover:text-white"
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 transition-all shadow-lg shadow-blue-500/20 uppercase tracking-widest mt-2 flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <span className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4" />
-                    {otpStep ? 'Verify OTP & Login' : 'Send OTP & Continue'}
-                  </>
-                )}
-              </button>
-
-            </form>
-          ) : (
-            /* SIGNUP FORM */
-            <form onSubmit={handleSignupSubmit} className="space-y-3.5 text-xs">
-              {otpStep ? (
-                <div className="space-y-3">
-                  <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-[11px] space-y-1">
-                    <div className="font-bold flex items-center gap-1.5">
-                      <KeyRound className="w-3.5 h-3.5 text-cyan-400" />
-                      {otpInfo?.message || '6-digit verification OTP sent'}
-                    </div>
-                    {otpInfo?.demoOtp && (
-                      <div className="font-mono text-amber-300 bg-black/30 px-2.5 py-1.5 rounded-lg border border-amber-500/20">
-                        Verification OTP (Demo Mode): <span className="font-black text-sm tracking-widest">{otpInfo.demoOtp}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-slate-300 font-semibold">Enter 6-Digit Verification OTP</label>
-                      <button
-                        type="button"
-                        onClick={resetOtpState}
-                        className="text-[10px] text-slate-400 hover:text-white underline"
-                      >
-                        Edit Registration Details
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      placeholder="Enter 6-digit OTP"
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full glass-input text-center font-mono tracking-[0.4em] text-base font-bold text-black bg-white"
-                    />
-                  </div>
-
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={resendCooldown > 0 || loading}
-                      onClick={requestSignupOtp}
-                      className="text-[11px] font-bold text-cyan-400 hover:underline disabled:text-slate-500 disabled:no-underline"
-                    >
-                      {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-              <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">First Name</label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                    <input
-                      type="text"
-                      name="firstname"
-                      required
-                      placeholder="e.g. Rahul"
-                      value={signupData.firstname}
-                      onChange={handleInputChange}
-                      className="w-full glass-input pl-8.5 text-black bg-white"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">Last Name</label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                    <input
-                      type="text"
-                      name="lastname"
-                      required
-                      placeholder="e.g. Sharma"
-                      value={signupData.lastname}
-                      onChange={handleInputChange}
-                      className="w-full glass-input pl-8.5 text-black bg-white"
-                    />
-                  </div>
-                </div>
+            <div className="p-4 rounded-xl bg-[#111622] border border-slate-800/90 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <BarChart3 className="w-4 h-4 text-emerald-400" />
+                F&amp;O, IPOs &amp; Direct SIPs
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">Email Address</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                    <input
-                      type="email"
-                      name="email"
-                      required
-                      placeholder="rahul@domain.com"
-                      value={signupData.email}
-                      onChange={handleInputChange}
-                      className="w-full glass-input pl-8.5 text-black bg-white"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">Mobile Number</label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                    <input
-                      type="text"
-                      name="mobile_number"
-                      required
-                      placeholder="10-digit number"
-                      value={signupData.mobile_number}
-                      onChange={handleInputChange}
-                      className="w-full glass-input pl-8.5 text-black bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-slate-300 font-semibold">PAN Card Number</label>
-                <div className="relative">
-                  <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                  <input
-                    type="text"
-                    name="pan_number"
-                    required
-                    placeholder="10-digit PAN (e.g. ABCDE1234F)"
-                    value={signupData.pan_number}
-                    onChange={handleInputChange}
-                    className="w-full glass-input pl-8.5 text-black bg-white font-mono uppercase"
-                    maxLength={10}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-slate-300 font-semibold">Residential Address</label>
-                <div className="relative">
-                  <MapPin className="absolute left-3 top-3 w-3.5 h-3.5 text-slate-500" />
-                  <textarea
-                    name="address"
-                    required
-                    rows={2}
-                    placeholder="Enter full address details..."
-                    value={signupData.address}
-                    onChange={handleInputChange}
-                    className="w-full glass-input pl-8.5 text-black bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">Password</label>
-                  <input
-                    type="password"
-                    name="enter_password"
-                    required
-                    placeholder="Min 6 chars"
-                    value={signupData.enter_password}
-                    onChange={handleInputChange}
-                    className="w-full glass-input text-black bg-white"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-slate-300 font-semibold">Confirm Password</label>
-                  <input
-                    type="password"
-                    name="confirm_password"
-                    required
-                    placeholder="Retype password"
-                    value={signupData.confirm_password}
-                    onChange={handleInputChange}
-                    className="w-full glass-input text-black bg-white"
-                  />
-                </div>
-              </div>
-              </>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 transition-all shadow-lg shadow-blue-500/20 uppercase tracking-widest mt-2 flex items-center justify-center gap-2"
-              >
-                {loading ? (
-                  <span className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
-                ) : (otpStep ? 'Verify OTP & Create Account' : 'Send Verification OTP')}
-              </button>
-
-            </form>
-          )}
-
-          {/* Toggle View */}
-          <div className="text-center pt-3 border-t border-white/10 text-xs text-slate-400">
-            {isLoginView ? (
-              <>
-                New to TRADEFLOW?{' '}
-                <button
-                  type="button"
-                  onClick={() => { setIsLoginView(false); resetOtpState(); }}
-                  className="text-cyan-400 font-bold hover:underline"
-                >
-                  Create an account
-                </button>
-              </>
-            ) : (
-              <>
-                Already have a trade account?{' '}
-                <button
-                  type="button"
-                  onClick={() => { setIsLoginView(true); resetOtpState(); }}
-                  className="text-cyan-400 font-bold hover:underline"
-                >
-                  Sign in
-                </button>
-              </>
-            )}
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Live AMFI mutual fund NAVs, SIP tracking, and SEBI-style charge calculators.
+              </p>
+            </div>
           </div>
 
+          <div className="flex items-center gap-6 text-xs text-slate-400 pt-2 border-t border-slate-800/80">
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> PAN Verified Onboarding
+            </span>
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Real-Time Margin Ledger
+            </span>
+          </div>
         </div>
 
-        {/* Guest Session Access */}
-        <div className="text-center mt-6">
-          <button
-            onClick={onContinueAsGuest}
-            className="text-xs font-semibold text-slate-400 hover:text-white px-4 py-2 rounded-xl bg-white/5 border border-white/5 hover:border-white/10 hover:bg-white/10 transition-all duration-200"
-          >
-            🔓 Enter Sandbox (Guest Investor Mode)
-          </button>
-        </div>
+        {/* Right Auth Card */}
+        <div className="lg:col-span-6 w-full max-w-md mx-auto lg:ml-auto lg:mr-0">
+          <div className="bg-[#111622] border border-slate-800 rounded-xl p-6 sm:p-8 shadow-xl space-y-5">
+            {/* Switch Tabs */}
+            <div className="grid grid-cols-2 p-1 rounded-lg bg-[#0b0e14] border border-slate-800">
+              <button
+                type="button"
+                onClick={() => { setIsLoginView(true); resetOtpState(); }}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                  isLoginView ? 'bg-[#1b2232] text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsLoginView(false); resetOtpState(); }}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                  !isLoginView ? 'bg-[#1b2232] text-white' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Open Account
+              </button>
+            </div>
 
+            <div>
+              <h2 className="text-lg font-bold text-white">
+                {isLoginView ? 'Login to FinNexa' : 'Open Trading Account'}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {isLoginView
+                  ? 'Enter your registered email or mobile number and password.'
+                  : 'Complete KYC details to start with ₹1,25,000 virtual margin.'}
+              </p>
+            </div>
+
+            {errorMessage && (
+              <div className="bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-medium px-3.5 py-2.5 rounded-lg">
+                {errorMessage}
+              </div>
+            )}
+
+            {isLoginView ? (
+              <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
+                {otpStep ? (
+                  <div className="space-y-3.5">
+                    <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-200 text-xs space-y-1.5">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5 text-blue-400" />
+                        {otpInfo?.message || '6-digit OTP sent for verification'}
+                      </div>
+                      {otpInfo?.demoOtp && (
+                        <div className="font-mono text-amber-300 bg-[#0b0e14] px-2.5 py-1.5 rounded border border-amber-500/25">
+                          Verification OTP: <span className="font-bold text-sm tracking-widest">{otpInfo.demoOtp}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-slate-300 font-medium">6-Digit OTP</label>
+                        <button
+                          type="button"
+                          onClick={resetOtpState}
+                          className="text-[11px] text-slate-400 hover:text-white underline"
+                        >
+                          Change Email / Mobile
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        placeholder="000000"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className={`${inputClass} text-center font-mono tracking-[0.4em] text-base font-bold`}
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={resendCooldown > 0 || loading}
+                        onClick={requestLoginOtp}
+                        className="text-xs font-medium text-blue-400 hover:underline disabled:text-slate-500 disabled:no-underline"
+                      >
+                        {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="text-slate-300 font-medium block">Email or 10-Digit Mobile</label>
+                      <div className="relative">
+                        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                        <input
+                          type="text"
+                          required
+                          placeholder="name@domain.com or 9876543210"
+                          value={loginEmail}
+                          onChange={(e) => setLoginEmail(e.target.value)}
+                          className={`${inputClass} pl-9`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between items-center">
+                        <label className="text-slate-300 font-medium">Password</label>
+                        <button
+                          type="button"
+                          onClick={() => alert('Password recovery is simulated in sandbox mode. Please register a new account if needed.')}
+                          className="text-[11px] text-blue-400 hover:underline font-medium"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          placeholder="Enter password"
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          className={`${inputClass} pl-9 pr-9`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200"
+                          aria-label="Toggle password visibility"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 rounded-lg font-semibold text-sm text-white bg-blue-600 hover:bg-blue-500 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="w-4 h-4 border-2 border-white/25 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <ShieldCheck className="w-4 h-4" />
+                      {otpStep ? 'Verify & Sign In' : 'Continue with OTP'}
+                    </>
+                  )}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleSignupSubmit} className="space-y-3 text-xs">
+                {otpStep ? (
+                  <div className="space-y-3.5">
+                    <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-200 text-xs space-y-1.5">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <KeyRound className="w-3.5 h-3.5 text-blue-400" />
+                        {otpInfo?.message || '6-digit verification OTP sent'}
+                      </div>
+                      {otpInfo?.demoOtp && (
+                        <div className="font-mono text-amber-300 bg-[#0b0e14] px-2.5 py-1.5 rounded border border-amber-500/25">
+                          Verification OTP: <span className="font-bold text-sm tracking-widest">{otpInfo.demoOtp}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-slate-300 font-medium">6-Digit Verification OTP</label>
+                        <button
+                          type="button"
+                          onClick={resetOtpState}
+                          className="text-[11px] text-slate-400 hover:text-white underline"
+                        >
+                          Edit Details
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        required
+                        placeholder="000000"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className={`${inputClass} text-center font-mono tracking-[0.4em] text-base font-bold`}
+                      />
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={resendCooldown > 0 || loading}
+                        onClick={requestSignupOtp}
+                        className="text-xs font-medium text-blue-400 hover:underline disabled:text-slate-500 disabled:no-underline"
+                      >
+                        {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">First Name</label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                          <input
+                            type="text"
+                            name="firstname"
+                            required
+                            placeholder="Rahul"
+                            value={signupData.firstname}
+                            onChange={handleInputChange}
+                            className={`${inputClass} pl-8`}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">Last Name</label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                          <input
+                            type="text"
+                            name="lastname"
+                            required
+                            placeholder="Sharma"
+                            value={signupData.lastname}
+                            onChange={handleInputChange}
+                            className={`${inputClass} pl-8`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">Email Address</label>
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                          <input
+                            type="email"
+                            name="email"
+                            required
+                            placeholder="name@domain.com"
+                            value={signupData.email}
+                            onChange={handleInputChange}
+                            className={`${inputClass} pl-8`}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">Mobile Number</label>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                          <input
+                            type="text"
+                            name="mobile_number"
+                            required
+                            placeholder="10-digit mobile"
+                            value={signupData.mobile_number}
+                            onChange={handleInputChange}
+                            className={`${inputClass} pl-8`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-slate-300 font-medium block">PAN Card Number</label>
+                      <div className="relative">
+                        <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                        <input
+                          type="text"
+                          name="pan_number"
+                          required
+                          placeholder="ABCDE1234F"
+                          value={signupData.pan_number}
+                          onChange={handleInputChange}
+                          className={`${inputClass} pl-8 font-mono uppercase`}
+                          maxLength={10}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-slate-300 font-medium block">Residential Address</label>
+                      <div className="relative">
+                        <MapPin className="absolute left-3 top-3 w-3.5 h-3.5 text-slate-500" />
+                        <textarea
+                          name="address"
+                          required
+                          rows={2}
+                          placeholder="Full residential address"
+                          value={signupData.address}
+                          onChange={handleInputChange}
+                          className={`${inputClass} pl-8`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">Password</label>
+                        <input
+                          type="password"
+                          name="enter_password"
+                          required
+                          placeholder="Min 6 characters"
+                          value={signupData.enter_password}
+                          onChange={handleInputChange}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-slate-300 font-medium block">Confirm Password</label>
+                        <input
+                          type="password"
+                          name="confirm_password"
+                          required
+                          placeholder="Retype password"
+                          value={signupData.confirm_password}
+                          onChange={handleInputChange}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 rounded-lg font-semibold text-sm text-white bg-blue-600 hover:bg-blue-500 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                  {loading ? (
+                    <span className="w-4 h-4 border-2 border-white/25 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    otpStep ? 'Verify OTP & Open Account' : 'Send Verification OTP'
+                  )}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Footer Note */}
+      <div className="max-w-6xl w-full mx-auto pt-4 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>FinNexa Markets &bull; Simulated Equity, F&amp;O, IPO &amp; Mutual Fund Terminal</span>
+        <span>Market prices are sourced from live exchange feeds with resilient fallback</span>
       </div>
     </div>
   );

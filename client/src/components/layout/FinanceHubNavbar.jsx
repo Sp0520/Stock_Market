@@ -245,59 +245,59 @@ export const FinanceHubNavbar = ({
   );
 
   return (
-    <header className="sticky top-0 z-50 glass-panel border-b border-white/10">
+    <header className="sticky top-0 z-50 bg-[#0f141f]/95 backdrop-blur-md border-b border-slate-800">
       <div className="px-3 sm:px-4 md:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand Logo */}
         <div
           onClick={() => handleNavClick('dashboard')}
           className="flex items-center gap-2 cursor-pointer group flex-shrink-0"
         >
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 via-cyan-500 to-emerald-400 flex items-center justify-center text-black font-black text-sm shadow-md shadow-cyan-500/20 group-hover:scale-105 transition-transform">
+          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs">
             F
           </div>
-          <span className="brand-font text-base sm:text-lg md:text-xl font-black text-white tracking-tight">
-            Fin<span className="text-cyan-400">Nexa</span>
+          <span className="brand-font text-base sm:text-lg font-bold text-white tracking-tight">
+            Fin<span className="text-blue-400">Nexa</span>
           </span>
         </div>
 
         {/* Search Bar (Desktop & Tablet) */}
         <div ref={desktopSearchRef} className="relative flex-1 max-w-xs md:max-w-sm lg:max-w-md hidden sm:block">
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="Search All 7,900+ NSE/BSE Stocks..."
+              placeholder="Search NSE & BSE stocks, IPOs, funds..."
               value={searchQuery}
               onChange={handleSearchChange}
               onFocus={() => searchQuery.trim() && setShowDropdown(true)}
-              className="w-full bg-slate-900/90 border border-white/10 rounded-xl pl-9 pr-14 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+              className="w-full bg-[#0b0e14] border border-slate-800 rounded-lg pl-8 pr-14 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
             />
-            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[9px] font-mono text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700 text-[9px] font-mono text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
               Ctrl K
             </span>
           </div>
 
           {showDropdown && (
-            <div className="absolute left-0 right-0 top-full mt-2 z-50">
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-50">
               {renderSearchResults('max-h-80')}
             </div>
           )}
         </div>
 
         {/* Navigation Links (Laptop & Desktop: 7 Core Tabs + More Menu) */}
-        <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs font-bold text-slate-300">
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs font-medium text-slate-400">
           {PRIMARY_NAV_ITEMS.map((item) => (
             <button
               key={item.id}
               onClick={() => handleNavClick(item.id)}
-              className={`transition-colors py-1 relative whitespace-nowrap ${
-                activeTab === item.id ? 'text-white font-extrabold' : 'text-slate-400 hover:text-white'
+              className={`transition-colors py-1.5 relative whitespace-nowrap ${
+                activeTab === item.id ? 'text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               {item.label}
               {activeTab === item.id && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-cyan-400 rounded-full shadow-[0_0_8px_#00d4ff]" />
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500 rounded-full" />
               )}
             </button>
           ))}
@@ -307,8 +307,8 @@ export const FinanceHubNavbar = ({
             <button
               type="button"
               onClick={() => setMoreOpen((o) => !o)}
-              className={`flex items-center gap-1 py-1 transition-colors whitespace-nowrap ${
-                isMoreTabActive || moreOpen ? 'text-cyan-300 font-extrabold' : 'text-slate-400 hover:text-white'
+              className={`flex items-center gap-1 py-1.5 transition-colors whitespace-nowrap ${
+                isMoreTabActive || moreOpen ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               More
@@ -316,15 +316,15 @@ export const FinanceHubNavbar = ({
             </button>
 
             {moreOpen && (
-              <div className="absolute right-0 top-full mt-2 w-48 glass-panel border border-white/15 rounded-2xl p-1.5 shadow-2xl z-50">
+              <div className="absolute right-0 top-full mt-2 w-48 bg-[#111622] border border-slate-800 rounded-xl p-1.5 shadow-2xl z-50">
                 {moreNavItems.map((item) => (
                   <button
                     key={item.id}
                     onClick={() => handleNavClick(item.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-semibold transition-colors ${
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs font-medium transition-colors ${
                       activeTab === item.id
-                        ? 'bg-cyan-500/20 text-cyan-300'
-                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                        ? 'bg-blue-500/15 text-blue-300'
+                        : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
                     }`}
                   >
                     <span>{item.label}</span>
@@ -342,24 +342,24 @@ export const FinanceHubNavbar = ({
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            className="sm:hidden p-1.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300"
+            className="sm:hidden p-1.5 rounded-lg border border-slate-800 hover:bg-slate-800/60 text-slate-300"
             aria-label="Search stocks"
           >
             <Search className="w-4 h-4" />
           </button>
 
-          {/* Available Balance Pill -> Wallet & Broker */}
+          {/* Available Margin Pill -> Wallet & Broker */}
           <div
             onClick={() => handleNavClick('wallet')}
-            className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-slate-900/80 border border-white/10 hover:border-emerald-500/30 cursor-pointer transition-colors"
+            className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-800 hover:border-slate-700 cursor-pointer transition-colors"
             title="Open Wallet & Live Broker"
           >
             <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <div className="flex flex-col text-right">
-              <span className="hidden sm:inline text-[9px] text-slate-400 uppercase font-mono leading-none">
-                Wallet
+              <span className="hidden sm:inline text-[9px] text-slate-500 uppercase font-mono leading-none">
+                Margin
               </span>
-              <span className="text-[11px] sm:text-xs font-bold font-mono text-emerald-400 leading-tight whitespace-nowrap">
+              <span className="text-[11px] sm:text-xs font-semibold font-mono text-slate-100 leading-tight whitespace-nowrap">
                 {formatINR(availableBalance)}
               </span>
             </div>
@@ -367,11 +367,11 @@ export const FinanceHubNavbar = ({
 
           <button
             onClick={() => handleNavClick('news')}
-            className="p-1.5 sm:p-2 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 relative"
+            className="p-1.5 sm:p-2 rounded-lg border border-slate-800 hover:bg-slate-800/60 text-slate-300 relative"
             title="Market News"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+            <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-blue-500" />
           </button>
 
           {/* User Profile Avatar */}
@@ -380,7 +380,7 @@ export const FinanceHubNavbar = ({
             className="flex items-center gap-2 cursor-pointer"
             title="Profile & KYC"
           >
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-cyan-400 to-emerald-400 border border-white/20 flex items-center justify-center text-black font-extrabold text-xs shadow-md">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-300 font-bold text-xs">
               {currentUser ? currentUser.firstname?.[0] || 'U' : 'IN'}
             </div>
           </div>
@@ -389,7 +389,7 @@ export const FinanceHubNavbar = ({
             <button
               type="button"
               onClick={onLogout}
-              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-[11px] font-bold transition-colors"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-[#0b0e14] hover:border-rose-500/40 hover:text-rose-300 text-slate-300 text-[11px] font-medium transition-colors"
               title="Log out"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -400,7 +400,7 @@ export const FinanceHubNavbar = ({
           {/* Mobile / Tablet Hamburger Toggle Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-1.5 sm:p-2 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300"
+            className="lg:hidden p-1.5 sm:p-2 rounded-lg border border-slate-800 hover:bg-slate-800/60 text-slate-300"
             aria-label="Toggle navigation menu"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -410,8 +410,8 @@ export const FinanceHubNavbar = ({
 
       {/* Live Multi-Device Index Ticker Strip */}
       {liveIndices.length > 0 && (
-        <div className="border-t border-white/5 bg-slate-950/75 px-3 sm:px-6 py-1.5 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-4 sm:gap-6 min-w-max text-[11px] font-mono">
+        <div className="border-t border-slate-800/80 bg-[#0b0e14] px-3 sm:px-6 py-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-5 sm:gap-7 min-w-max text-[11px] font-mono">
             {liveIndices.map((idx) => {
               const isUp = (idx.changePercent || 0) >= 0;
               return (
@@ -422,14 +422,14 @@ export const FinanceHubNavbar = ({
                     onSelectStock(idx.symbol);
                     setActiveTab('stocks');
                   }}
-                  className="flex items-center gap-1.5 hover:bg-white/5 px-1.5 py-0.5 rounded-lg transition-colors whitespace-nowrap"
+                  className="flex items-center gap-2 hover:text-white transition-colors whitespace-nowrap"
                 >
-                  <span className="text-slate-300 font-bold">{idx.name}</span>
-                  <span className="text-white font-semibold">
+                  <span className="text-slate-400 font-semibold">{idx.name}</span>
+                  <span className="text-slate-100 font-semibold">
                     {Number(idx.price || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-0.5 font-bold ${
+                    className={`inline-flex items-center gap-0.5 font-medium ${
                       isUp ? 'text-emerald-400' : 'text-rose-400'
                     }`}
                   >

@@ -74,8 +74,8 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
 
   if (error || !portfolio) {
     return (
-      <div className="glass-card p-8 text-center max-w-md mx-auto my-10 space-y-4">
-        <h3 className="text-lg font-bold text-rose-400">🔒 Session Active or Demo</h3>
+      <div className="bg-[#111622] border border-slate-800 rounded-xl p-8 text-center max-w-md mx-auto my-10 space-y-3">
+        <h3 className="text-base font-bold text-rose-400">Portfolio Session Unavailable</h3>
         <p className="text-xs text-slate-400 leading-relaxed">
           {error || "Could not retrieve unified portfolio."}
         </p>
@@ -102,16 +102,16 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Total Net Worth */}
-        <div className="glass-card p-5 rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900/90 to-cyan-950/40">
-          <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block font-mono">
+        <div className="bg-[#111622] p-5 rounded-xl border border-slate-800">
+          <span className="text-[11px] text-slate-400 font-medium block">
             Total Net Worth
           </span>
-          <div className="text-2xl font-black font-mono text-white mt-1">
+          <div className="text-2xl font-bold font-mono text-white mt-1">
             {formatINR(profile.totalNetWorth)}
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-white/10 pt-2 mt-3 font-mono">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800 pt-2.5 mt-3 font-mono">
             <span>Available Cash:</span>
-            <span className="text-cyan-400 font-bold">{formatINR(profile.availableBalance)}</span>
+            <span className="text-emerald-400 font-semibold">{formatINR(profile.availableBalance)}</span>
           </div>
         </div>
 
