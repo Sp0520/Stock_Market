@@ -3,7 +3,6 @@ import { Lock, Mail, Eye, EyeOff, User, Phone, MapPin, CreditCard, ShieldCheck }
 import { loginUser, signupUser } from '../../services/api.js';
 
 export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
-  const [portalMode, setPortalMode] = useState('USER'); // 'USER' | 'ADMIN'
   const [isLoginView, setIsLoginView] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -32,13 +31,6 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
 
     try {
       const res = await loginUser(loginEmail, loginPassword);
-      const isOwnerAccount = String(res?.user?.role || '').toLowerCase() === 'admin';
-      if (portalMode === 'ADMIN' && !isOwnerAccount) {
-        localStorage.removeItem('authToken');
-        localStorage.removeItem('currentUser');
-        setErrorMessage('Access denied: Only the platform owner Admin ID can sign in here.');
-        return;
-      }
       localStorage.setItem('authToken', res.token);
       localStorage.setItem('currentUser', JSON.stringify(res.user));
       onLoginSuccess(res.user);
@@ -116,53 +108,12 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
         {/* Auth Glass Card */}
         <div className="glass-card p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 bg-slate-950/40 backdrop-blur-3xl border border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl">
           
-          {/* Portal Switcher: User Dashboard vs Owner / Admin Console */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-900/90 border border-white/10 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMode('USER');
-                setErrorMessage(null);
-              }}
-              className={`py-2 px-3 rounded-xl transition-all ${
-                portalMode === 'USER'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Investor Account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPortalMode('ADMIN');
-                setIsLoginView(true);
-                setErrorMessage(null);
-              }}
-              className={`py-2 px-3 rounded-xl transition-all ${
-                portalMode === 'ADMIN'
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Owner / Admin
-            </button>
-          </div>
-
           <div className="text-center">
             <h2 className="text-lg font-bold text-white">
-              {portalMode === 'ADMIN'
-                ? 'Owner Admin Console Login'
-                : isLoginView
-                  ? 'Secure Investor Login'
-                  : 'Create Investor Account'}
+              {isLoginView ? 'Secure Login' : 'Create Trade Account'}
             </h2>
             <p className="text-[10px] text-slate-400 mt-0.5">
-              {portalMode === 'ADMIN'
-                ? 'Sign in with your reserved Admin ID to manage users, IPOs & orders'
-                : isLoginView
-                  ? 'Enter credentials to access your personal trading dashboard'
-                  : 'Open a free virtual trading account'}
+              {isLoginView ? 'Enter credentials to access terminal' : 'Open a free virtual trading account'}
             </p>
           </div>
 
@@ -177,15 +128,13 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
             <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
               
               <div className="space-y-1.5">
-                <label className="text-slate-300 font-semibold">
-                  {portalMode === 'ADMIN' ? 'Admin ID (Owner Email or Mobile)' : 'Email or Mobile Number'}
-                </label>
+                <label className="text-slate-300 font-semibold">Email or Mobile Number</label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                   <input
                     type="text"
                     required
-                    placeholder={portalMode === 'ADMIN' ? 'Enter owner Admin ID' : 'Enter email or 10-digit mobile'}
+                    placeholder="Enter email or 10-digit mobile"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     className="w-full glass-input pl-10 text-black bg-white"
@@ -227,18 +176,14 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className={`w-full py-3.5 rounded-xl font-extrabold text-xs text-white transition-all shadow-lg uppercase tracking-widest mt-2 flex items-center justify-center gap-2 ${
-                  portalMode === 'ADMIN'
-                    ? 'bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 shadow-rose-500/20'
-                    : 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 shadow-blue-500/20'
-                }`}
+                className="w-full py-3.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 transition-all shadow-lg shadow-blue-500/20 uppercase tracking-widest mt-2 flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <span className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin"></span>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    {portalMode === 'ADMIN' ? 'Enter Owner Console' : 'Secure Login'}
+                    Secure Login
                   </>
                 )}
               </button>
@@ -387,48 +332,44 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
             </form>
           )}
 
-          {/* Toggle View (Investor Portal Only) */}
-          {portalMode === 'USER' && (
-            <div className="text-center pt-3 border-t border-white/10 text-xs text-slate-400">
-              {isLoginView ? (
-                <>
-                  New to TRADEFLOW?{' '}
-                  <button
-                    type="button"
-                    onClick={() => { setIsLoginView(false); setErrorMessage(null); }}
-                    className="text-cyan-400 font-bold hover:underline"
-                  >
-                    Create an account
-                  </button>
-                </>
-              ) : (
-                <>
-                  Already have a trade account?{' '}
-                  <button
-                    type="button"
-                    onClick={() => { setIsLoginView(true); setErrorMessage(null); }}
-                    className="text-cyan-400 font-bold hover:underline"
-                  >
-                    Sign in
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+          {/* Toggle View */}
+          <div className="text-center pt-3 border-t border-white/10 text-xs text-slate-400">
+            {isLoginView ? (
+              <>
+                New to TRADEFLOW?{' '}
+                <button
+                  type="button"
+                  onClick={() => { setIsLoginView(false); setErrorMessage(null); }}
+                  className="text-cyan-400 font-bold hover:underline"
+                >
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have a trade account?{' '}
+                <button
+                  type="button"
+                  onClick={() => { setIsLoginView(true); setErrorMessage(null); }}
+                  className="text-cyan-400 font-bold hover:underline"
+                >
+                  Sign in
+                </button>
+              </>
+            )}
+          </div>
 
         </div>
 
-        {/* Guest Session Access (Investor Portal Only) */}
-        {portalMode === 'USER' && (
-          <div className="text-center mt-6">
-            <button
-              onClick={onContinueAsGuest}
-              className="text-xs font-semibold text-slate-400 hover:text-white px-4 py-2 rounded-xl bg-white/5 border border-white/5 hover:border-white/10 hover:bg-white/10 transition-all duration-200"
-            >
-              🔓 Enter Sandbox (Guest Investor Mode)
-            </button>
-          </div>
-        )}
+        {/* Guest Session Access */}
+        <div className="text-center mt-6">
+          <button
+            onClick={onContinueAsGuest}
+            className="text-xs font-semibold text-slate-400 hover:text-white px-4 py-2 rounded-xl bg-white/5 border border-white/5 hover:border-white/10 hover:bg-white/10 transition-all duration-200"
+          >
+            🔓 Enter Sandbox (Guest Investor Mode)
+          </button>
+        </div>
 
       </div>
     </div>
