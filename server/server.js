@@ -2575,14 +2575,68 @@ app.get('/api/news/live', async (req, res) => {
 // ============================================================
 // 6. ADMIN PANEL ENDPOINTS (EXCLUSIVE ADMIN ACCESS ONLY)
 // ============================================================
-app.get('/api/admin/stats', authenticateToken, requireAdmin, (req, res) => {
-  let totalUsers = Math.max(1, IN_MEMORY_USERS.length);
+const getAllPlatformUsersForAdmin = async () => {
+  const byKey = new Map();
+
+  IN_MEMORY_USERS.forEach((u) => {
+    if (u.id === ADMIN_ACCOUNT.id || isAdminIdentifier(u.email)) return;
+    byKey.set(String(u.email || u.id).toLowerCase(), {
+      id: u.id,
+      name: `${u.firstname} ${u.lastname}`.trim(),
+      email: u.email,
+      mobile: u.mobile,
+      pan: u.pan,
+      role: 'user',
+      availableBalance: parseFloat(u.availableBalance || 0),
+      ordersCount: (u.orders || []).length,
+      sipCount: (u.sipPlans || []).length,
+      ipoCount: (u.ipoApplications || []).length,
+      source: 'session'
+    });
+  });
+
+  try {
+    const [rows] = await db.query(
+      "SELECT id, firstname, lastname, email, mobile_number, PANCARD_number, available_balance FROM users ORDER BY id DESC"
+    );
+    for (const row of rows) {
+      if (isAdminIdentifier(row.email) || isAdminIdentifier(row.mobile_number)) continue;
+      const key = String(row.email || row.id).toLowerCase();
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.id = row.id;
+        existing.source = 'mysql+session';
+      } else {
+        byKey.set(key, {
+          id: row.id,
+          name: `${row.firstname} ${row.lastname}`.trim(),
+          email: row.email,
+          mobile: row.mobile_number,
+          pan: row.PANCARD_number,
+          role: 'user',
+          availableBalance: parseFloat(row.available_balance || 0),
+          ordersCount: 0,
+          sipCount: 0,
+          ipoCount: 0,
+          source: 'mysql'
+        });
+      }
+    }
+  } catch (e) {}
+
+  return Array.from(byKey.values());
+};
+
+app.get('/api/admin/stats', authenticateToken, requireAdmin, async (req, res) => {
+  const usersList = await getAllPlatformUsersForAdmin();
+  let totalUsers = usersList.length;
   let totalOrders = 0;
   let totalSIPs = 0;
   let totalIPOs = 0;
   let totalTurnover = 0;
 
   IN_MEMORY_USERS.forEach(u => {
+    if (u.id === ADMIN_ACCOUNT.id) return;
     totalOrders += (u.orders || []).length;
     totalSIPs += (u.sipPlans || []).length;
     totalIPOs += (u.ipoApplications || []).length;
@@ -2598,6 +2652,8 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, (req, res) => {
       totalIPOs,
       totalTurnover: parseFloat(totalTurnover.toFixed(2)),
       activeIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'OPEN').length,
+      upcomingIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'UPCOMING').length,
+      closedIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'CLOSED').length,
       listedIposCount: IN_MEMORY_IPOS.filter(i => resolveIpoStatus(i) === 'LISTED').length,
       totalMutualFundsCount: IN_MEMORY_MUTUAL_FUNDS.length,
       systemHealth: "100% OPERATIONAL"
@@ -2605,32 +2661,30 @@ app.get('/api/admin/stats', authenticateToken, requireAdmin, (req, res) => {
   });
 });
 
-app.get('/api/admin/users', authenticateToken, requireAdmin, (req, res) => {
-  const usersList = IN_MEMORY_USERS.map(u => ({
-    id: u.id,
-    name: `${u.firstname} ${u.lastname}`,
-    email: u.email,
-    mobile: u.mobile,
-    pan: u.pan,
-    role: u.role || 'user',
-    availableBalance: u.availableBalance,
-    ordersCount: (u.orders || []).length,
-    sipCount: (u.sipPlans || []).length,
-    ipoCount: (u.ipoApplications || []).length
-  }));
+app.get('/api/admin/users', authenticateToken, requireAdmin, async (req, res) => {
+  const usersList = await getAllPlatformUsersForAdmin();
   res.json({ success: true, data: usersList });
 });
 
-app.put('/api/admin/users/:id/balance', authenticateToken, requireAdmin, (req, res) => {
+app.put('/api/admin/users/:id/balance', authenticateToken, requireAdmin, async (req, res) => {
   const { amount } = req.body;
+  const parsedAmount = parseFloat(amount);
+  if (isNaN(parsedAmount) || parsedAmount < 0) {
+    return res.status(400).json({ success: false, message: "Valid non-negative amount is required" });
+  }
   const user = getUserSessionData(req.params.id);
-  user.availableBalance = parseFloat(amount) || user.availableBalance;
-  res.json({ success: true, message: `Updated balance for ${user.firstname} to ₹${user.availableBalance}`, balance: user.availableBalance });
+  user.availableBalance = parsedAmount;
+
+  try {
+    await db.query("UPDATE users SET available_balance=? WHERE id=?", [parsedAmount, req.params.id]);
+  } catch (e) {}
+
+  res.json({ success: true, message: `Updated balance for ${user.firstname} to ₹${user.availableBalance.toLocaleString('en-IN')}`, balance: user.availableBalance });
 });
 
 app.post('/api/admin/ipos', authenticateToken, requireAdmin, (req, res) => {
   const newIpo = {
-    id: `ipo-${IN_MEMORY_IPOS.length + 1}`,
+    id: `ipo-${Date.now().toString().slice(-6)}`,
     ...req.body,
     status: req.body.status || 'UPCOMING',
     manualStatusOverride: Boolean(req.body.status)
@@ -2650,14 +2704,70 @@ app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
   res.json({ success: true, message: "IPO updated successfully", ipo: enrichIpoRecord(IN_MEMORY_IPOS[index]) });
 });
 
+app.delete('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
+  const index = IN_MEMORY_IPOS.findIndex(i => i.id === req.params.id);
+  if (index === -1) return res.status(404).json({ success: false, message: "IPO not found" });
+  const [removed] = IN_MEMORY_IPOS.splice(index, 1);
+  res.json({ success: true, message: `Removed IPO: ${removed.company}` });
+});
+
+app.get('/api/admin/ipo-applications', authenticateToken, requireAdmin, (req, res) => {
+  const apps = [];
+  IN_MEMORY_USERS.forEach((u) => {
+    (u.ipoApplications || []).forEach((a) => {
+      apps.push({
+        ...a,
+        userId: u.id,
+        userName: `${u.firstname} ${u.lastname}`.trim(),
+        userEmail: u.email
+      });
+    });
+  });
+  res.json({ success: true, data: apps });
+});
+
+app.put('/api/admin/ipo-applications/:applicationNo', authenticateToken, requireAdmin, (req, res) => {
+  const { status } = req.body;
+  const targetNo = req.params.applicationNo;
+  const nextStatus = String(status || '').toUpperCase();
+  if (!['APPLIED', 'ALLOTTED', 'NOT_ALLOTTED'].includes(nextStatus)) {
+    return res.status(400).json({ success: false, message: "Status must be APPLIED, ALLOTTED, or NOT_ALLOTTED" });
+  }
+
+  for (const u of IN_MEMORY_USERS) {
+    const appItem = (u.ipoApplications || []).find(a => a.applicationNo === targetNo);
+    if (appItem) {
+      const prevStatus = appItem.status;
+      appItem.status = nextStatus;
+      if (nextStatus === 'ALLOTTED') {
+        appItem.allottedShares = appItem.shares || 0;
+        appItem.refundAmount = 0;
+      } else if (nextStatus === 'NOT_ALLOTTED') {
+        appItem.allottedShares = 0;
+        appItem.refundAmount = appItem.totalAmount || 0;
+        if (prevStatus !== 'NOT_ALLOTTED') {
+          u.availableBalance = (u.availableBalance || 0) + (appItem.totalAmount || 0);
+        }
+      }
+      return res.json({ success: true, message: `Application ${targetNo} marked ${nextStatus}`, application: appItem });
+    }
+  }
+  return res.status(404).json({ success: false, message: "IPO application not found" });
+});
+
 app.get('/api/admin/orders', authenticateToken, requireAdmin, (req, res) => {
   const allOrders = [];
   IN_MEMORY_USERS.forEach(u => {
+    if (u.id === ADMIN_ACCOUNT.id) return;
     (u.orders || []).forEach(o => {
       allOrders.push({ ...o, userName: `${u.firstname} ${u.lastname}`, userEmail: u.email });
     });
   });
   res.json({ success: true, data: allOrders });
+});
+
+app.get('/api/announcements', (req, res) => {
+  res.json({ success: true, data: IN_MEMORY_ANNOUNCEMENTS });
 });
 
 app.get('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
@@ -2667,7 +2777,7 @@ app.get('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) 
 app.post('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
   const { title, message, category = 'MARKET_ALERT', severity = 'INFO' } = req.body;
   const ann = {
-    id: IN_MEMORY_ANNOUNCEMENTS.length + 1,
+    id: Date.now(),
     title,
     message,
     category,
@@ -2676,6 +2786,14 @@ app.post('/api/admin/announcements', authenticateToken, requireAdmin, (req, res)
   };
   IN_MEMORY_ANNOUNCEMENTS.unshift(ann);
   res.json({ success: true, message: "Announcement published", announcement: ann });
+});
+
+app.delete('/api/admin/announcements/:id', authenticateToken, requireAdmin, (req, res) => {
+  const targetId = String(req.params.id);
+  const idx = IN_MEMORY_ANNOUNCEMENTS.findIndex(a => String(a.id) === targetId);
+  if (idx === -1) return res.status(404).json({ success: false, message: "Announcement not found" });
+  IN_MEMORY_ANNOUNCEMENTS.splice(idx, 1);
+  res.json({ success: true, message: "Announcement deleted" });
 });
 
 // ============================================================

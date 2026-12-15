@@ -9,6 +9,7 @@ import {
   Wallet,
   TrendingUp,
   TrendingDown,
+  LogOut,
 } from 'lucide-react';
 import { formatINR } from '../../utils/formatters.js';
 import { searchStocks, fetchMarketIndices } from '../../services/api.js';
@@ -44,6 +45,7 @@ export const FinanceHubNavbar = ({
   onSelectStock,
   availableBalance,
   currentUser,
+  onLogout,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
@@ -179,10 +181,7 @@ export const FinanceHubNavbar = ({
     setMobileMenuOpen(false);
   };
 
-  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin';
-  const moreNavItems = isAdmin
-    ? [...BASE_MORE_NAV_ITEMS, { id: 'admin', label: 'Admin' }]
-    : BASE_MORE_NAV_ITEMS;
+  const moreNavItems = BASE_MORE_NAV_ITEMS;
   const allNavItems = [...PRIMARY_NAV_ITEMS, ...moreNavItems];
 
   const matchingNonStocks = NON_STOCK_SEARCH_ITEMS.filter(
@@ -385,6 +384,18 @@ export const FinanceHubNavbar = ({
               {currentUser ? currentUser.firstname?.[0] || 'U' : 'IN'}
             </div>
           </div>
+
+          {currentUser && onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-[11px] font-bold transition-colors"
+              title="Log out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Logout</span>
+            </button>
+          )}
 
           {/* Mobile / Tablet Hamburger Toggle Button */}
           <button

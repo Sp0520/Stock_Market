@@ -1134,6 +1134,31 @@ export const updateAdminIpo = async (ipoId, ipoData) => {
   return await handleResponse(res);
 };
 
+export const deleteAdminIpo = async (ipoId) => {
+  const res = await fetch(`${API_BASE_URL}/admin/ipos/${ipoId}`, {
+    method: 'DELETE',
+    headers: getHeaders()
+  });
+  return await handleResponse(res);
+};
+
+export const fetchAdminIpoApplications = async () => {
+  const res = await fetch(`${API_BASE_URL}/admin/ipo-applications`, {
+    headers: getHeaders()
+  });
+  const json = await handleResponse(res);
+  return json.data || [];
+};
+
+export const updateAdminIpoApplicationStatus = async (applicationNo, status) => {
+  const res = await fetch(`${API_BASE_URL}/admin/ipo-applications/${encodeURIComponent(applicationNo)}`, {
+    method: 'PUT',
+    headers: getHeaders(),
+    body: JSON.stringify({ status })
+  });
+  return await handleResponse(res);
+};
+
 export const fetchAdminOrders = async () => {
   const res = await fetch(`${API_BASE_URL}/admin/orders`, {
     headers: getHeaders()
@@ -1155,6 +1180,14 @@ export const createAnnouncement = async (annData) => {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify(annData)
+  });
+  return await handleResponse(res);
+};
+
+export const deleteAnnouncement = async (id) => {
+  const res = await fetch(`${API_BASE_URL}/admin/announcements/${id}`, {
+    method: 'DELETE',
+    headers: getHeaders()
   });
   return await handleResponse(res);
 };

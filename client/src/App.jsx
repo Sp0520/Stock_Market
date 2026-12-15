@@ -30,6 +30,7 @@ export function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [selectedStockTicker, setSelectedStockTicker] = useState('RELIANCE');
   const [isGuestMode, setIsGuestMode] = useState(false);
+  const [ownerPreviewMode, setOwnerPreviewMode] = useState(false);
 
   const [portfolio, setPortfolio] = useState({
     profile: {
@@ -153,6 +154,8 @@ export function App() {
 
   const handleLoginSuccess = (userObj) => {
     setCurrentUser(userObj);
+    setOwnerPreviewMode(false);
+    setActiveTab('dashboard');
     loadPortfolio();
   };
 
@@ -161,6 +164,7 @@ export function App() {
     localStorage.removeItem('currentUser');
     setCurrentUser(null);
     setIsGuestMode(false);
+    setOwnerPreviewMode(false);
     setActiveTab('dashboard');
     alert('Logged out successfully.');
   };
@@ -171,11 +175,70 @@ export function App() {
         onLoginSuccess={(userObj) => {
           setCurrentUser(userObj);
           setIsGuestMode(false);
+          setOwnerPreviewMode(false);
+          setActiveTab('dashboard');
         }}
         onContinueAsGuest={() => {
           setIsGuestMode(true);
+          setOwnerPreviewMode(false);
         }}
       />
+    );
+  }
+
+  // DEDICATED OWNER / ADMIN DASHBOARD (Completely separate from User Investor Dashboard)
+  if (isAdmin && !ownerPreviewMode) {
+    return (
+      <div className="min-h-screen bg-[#05070D] text-slate-100 flex flex-col font-sans relative">
+        <BackgroundLayer activeTab="admin" />
+
+        <header className="sticky top-0 z-50 glass-panel border-b border-rose-500/20 bg-slate-950/85 backdrop-blur-xl">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-600 via-amber-500 to-rose-400 flex items-center justify-center text-white font-black text-sm shadow-lg shadow-rose-500/20">
+                A
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="brand-font text-base sm:text-lg font-black text-white tracking-tight">
+                    Fin<span className="text-rose-400">Nexa</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                    OWNER CONSOLE
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono text-slate-400">
+                  Admin ID: {currentUser?.email || 'admin@finnexa.in'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOwnerPreviewMode(true);
+                  setActiveTab('dashboard');
+                }}
+                className="px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 transition-colors"
+              >
+                Preview User Dashboard
+              </button>
+              <button
+                type="button"
+                onClick={handleLogOut}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold uppercase tracking-wider shadow-md shadow-rose-600/20 transition-colors"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 px-3 py-5 sm:p-6 overflow-y-auto">
+          <AdminView currentUser={currentUser} />
+        </main>
+      </div>
     );
   }
 
@@ -184,6 +247,21 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#05070D] text-slate-100 flex flex-col font-sans relative">
       <BackgroundLayer activeTab={activeTab} />
+
+      {isAdmin && ownerPreviewMode && (
+        <div className="bg-rose-950/90 border-b border-rose-500/30 px-4 py-2 text-xs flex items-center justify-between gap-3 z-50">
+          <span className="font-mono text-rose-200">
+            Owner Preview Mode — Viewing the Investor Dashboard as seen by regular users
+          </span>
+          <button
+            type="button"
+            onClick={() => setOwnerPreviewMode(false)}
+            className="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold text-[11px] transition-colors shrink-0"
+          >
+            Return to Owner Console
+          </button>
+        </div>
+      )}
       
       <FinanceHubNavbar
         activeTab={activeTab}
@@ -191,6 +269,7 @@ export function App() {
         onSelectStock={handleSelectStock}
         availableBalance={currentAvailableBalance}
         currentUser={currentUser}
+        onLogout={handleLogOut}
       />
 
       <main className="flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
@@ -324,7 +403,7 @@ export function App() {
           <AiInsightsView />
         )}
 
-        {/* TAB 13: ADMIN PANEL (EXCLUSIVE ADMIN ONLY) */}
+        {/* TAB 13: ADMIN PANEL (ONLY VIA OWNER CONSOLE) */}
         {activeTab === 'admin' && isAdmin && (
           <AdminView currentUser={currentUser} />
         )}
@@ -370,10 +449,10 @@ export function App() {
                 <div className="col-span-1 md:col-span-2 pt-4 flex gap-3">
                   {isAdmin && (
                     <button
-                      onClick={() => setActiveTab('admin')}
+                      onClick={() => setOwnerPreviewMode(false)}
                       className="flex-1 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl"
                     >
-                      Open Admin Control Center
+                      Open Owner Console
                     </button>
                   )}
                   <button 
