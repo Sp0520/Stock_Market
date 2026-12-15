@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const jwt = require('jsonwebtoken');
 const path = require('path');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const db = require('./config/db');
 
@@ -542,19 +543,335 @@ function getMarketStatus() {
 refreshStockCache();
 setInterval(refreshStockCache, 60000); // refresh every 1 minute
 
+// === AUTH VALIDATORS & OTP ENGINE ===
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'mailinator.com', 'tempmail.com', 'guerrillamail.com', '10minutemail.com',
+  'yopmail.com', 'trashmail.com', 'fakeinbox.com', 'throwawaymail.com'
+]);
+
+const isValidEmail = (rawEmail) => {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!email || email.length > 254 || !EMAIL_REGEX.test(email)) return false;
+  const domain = email.split('@')[1];
+  if (!domain || DISPOSABLE_EMAIL_DOMAINS.has(domain)) return false;
+  return true;
+};
+
+const normalizeIndianMobile = (rawPhone) => {
+  let digits = String(rawPhone || '').replace(/[\s\-()+]/g, '');
+  if (digits.startsWith('91') && digits.length === 12) digits = digits.slice(2);
+  else if (digits.startsWith('0') && digits.length === 11) digits = digits.slice(1);
+  if (!/^[6-9]\d{9}$/.test(digits)) return null;
+  if (/^(\d)\1{9}$/.test(digits)) return null;
+  return digits;
+};
+
+const isValidPan = (rawPan) => PAN_REGEX.test(String(rawPan || '').trim().toUpperCase());
+
+const parseLoginIdentifier = (rawIdentifier) => {
+  const trimmed = String(rawIdentifier || '').trim();
+  if (!trimmed) return { valid: false, type: null, value: '' };
+  if (trimmed.includes('@')) {
+    const lower = trimmed.toLowerCase();
+    return isValidEmail(lower)
+      ? { valid: true, type: 'email', value: lower }
+      : { valid: false, type: 'email', value: lower };
+  }
+  const normalizedPhone = normalizeIndianMobile(trimmed);
+  return normalizedPhone
+    ? { valid: true, type: 'mobile', value: normalizedPhone }
+    : { valid: false, type: 'mobile', value: trimmed };
+};
+
+const IN_MEMORY_OTPS = new Map();
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 20 * 1000;
+
+const deliverOtp = async ({ email, mobile, otp, purpose }) => {
+  let liveDelivered = false;
+  let channel = email && mobile ? 'Email & SMS' : email ? 'Email' : 'Mobile SMS';
+
+  // Optional live Email delivery via Resend REST API if RESEND_API_KEY is configured
+  if (process.env.RESEND_API_KEY && email) {
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM_EMAIL || 'FinNexa Security <onboarding@resend.dev>',
+          to: [email],
+          subject: `Your FinNexa ${purpose === 'SIGNUP' ? 'Registration' : 'Login'} OTP: ${otp}`,
+          text: `Your 6-digit verification OTP is ${otp}. Valid for 5 minutes. Never share this code.`
+        })
+      });
+      if (r.ok) liveDelivered = true;
+    } catch (e) {
+      console.warn('Email OTP delivery failed:', e.message);
+    }
+  }
+
+  // Optional live SMS delivery via Fast2SMS REST API if FAST2SMS_API_KEY is configured
+  if (process.env.FAST2SMS_API_KEY && mobile) {
+    try {
+      const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          authorization: process.env.FAST2SMS_API_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          route: 'otp',
+          variables_values: otp,
+          numbers: mobile
+        })
+      });
+      if (r.ok) liveDelivered = true;
+    } catch (e) {
+      console.warn('SMS OTP delivery failed:', e.message);
+    }
+  }
+
+  return { liveDelivered, channel };
+};
+
+const createOtpChallenge = (purpose, keyIdentifier) => {
+  const key = `${purpose}:${keyIdentifier}`;
+  const existing = IN_MEMORY_OTPS.get(key);
+  const now = Date.now();
+  if (existing && (now - existing.createdAt) < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.createdAt)) / 1000);
+    return { cooldown: true, waitSec };
+  }
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const otpHash = bcrypt.hashSync(otp, 6);
+  IN_MEMORY_OTPS.set(key, {
+    otpHash,
+    expiresAt: now + OTP_TTL_MS,
+    attempts: 0,
+    createdAt: now
+  });
+  return { cooldown: false, otp };
+};
+
+const verifyOtpChallenge = (purpose, keyIdentifier, rawOtp) => {
+  const key = `${purpose}:${keyIdentifier}`;
+  const otp = String(rawOtp || '').trim();
+  if (!/^\d{6}$/.test(otp)) {
+    return { ok: false, message: 'Please enter a valid 6-digit OTP.' };
+  }
+  const record = IN_MEMORY_OTPS.get(key);
+  if (!record) {
+    return { ok: false, message: 'OTP not requested or expired. Please request a new OTP.' };
+  }
+  if (Date.now() > record.expiresAt) {
+    IN_MEMORY_OTPS.delete(key);
+    return { ok: false, message: 'OTP has expired. Please request a new OTP.' };
+  }
+  record.attempts += 1;
+  if (record.attempts > 5) {
+    IN_MEMORY_OTPS.delete(key);
+    return { ok: false, message: 'Too many invalid OTP attempts. Please request a new OTP.' };
+  }
+  if (!bcrypt.compareSync(otp, record.otpHash)) {
+    return { ok: false, message: 'Incorrect OTP. Please check and try again.' };
+  }
+  IN_MEMORY_OTPS.delete(key);
+  return { ok: true };
+};
+
+const findRegisteredUserByIdentifier = async (identifierType, identifierValue) => {
+  let user = null;
+  try {
+    const query = identifierType === 'email'
+      ? "SELECT * FROM users WHERE LOWER(email)=?"
+      : "SELECT * FROM users WHERE mobile_number=?";
+    const [rows] = await db.query(query, [identifierValue]);
+    if (rows.length > 0) {
+      const dbUser = rows[0];
+      user = getUserSessionData(dbUser.id);
+      user.firstname = dbUser.firstname;
+      user.lastname = dbUser.lastname;
+      user.email = String(dbUser.email || '').toLowerCase();
+      user.role = 'user';
+      user.password = dbUser.password;
+      user.mobile = dbUser.mobile_number;
+      user.pan = dbUser.PANCARD_number;
+      user.address = dbUser.address;
+      user.availableBalance = parseFloat(dbUser.available_balance);
+    }
+  } catch (dbErr) {
+    console.warn("MySQL user lookup failed, checking in-memory users:", dbErr.message);
+  }
+
+  if (!user) {
+    const memUser = IN_MEMORY_USERS.find(u =>
+      u.id !== ADMIN_ACCOUNT.id &&
+      u.password &&
+      (identifierType === 'email'
+        ? String(u.email || '').toLowerCase() === identifierValue
+        : normalizeIndianMobile(u.mobile) === identifierValue)
+    );
+    if (memUser) user = memUser;
+  }
+  return user;
+};
+
+app.post('/api/auth/send-otp', async (req, res) => {
+  const purpose = String(req.body.purpose || 'LOGIN').toUpperCase();
+  if (!['SIGNUP', 'LOGIN'].includes(purpose)) {
+    return res.status(400).json({ success: false, message: 'Invalid OTP purpose.' });
+  }
+
+  try {
+    if (purpose === 'SIGNUP') {
+      const firstname = String(req.body.firstname || '').trim();
+      const lastname = String(req.body.lastname || '').trim();
+      const email = String(req.body.email || '').trim().toLowerCase();
+      const mobile = normalizeIndianMobile(req.body.mobile_number);
+      const pan = String(req.body.pan_number || '').trim().toUpperCase();
+      const address = String(req.body.address || '').trim();
+      const password = String(req.body.password || '');
+      const confirm_password = String(req.body.confirm_password || '');
+
+      if (!firstname || !lastname || !address) {
+        return res.status(400).json({ success: false, message: 'First name, last name, and address are required.' });
+      }
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid email address (temporary/disposable emails are not allowed).' });
+      }
+      if (!mobile) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid 10-digit Indian mobile number (starting with 6-9).' });
+      }
+      if (!isValidPan(pan)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid 10-character PAN (e.g. ABCDE1234F).' });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long.' });
+      }
+      if (password !== confirm_password) {
+        return res.status(400).json({ success: false, message: 'Passwords do not match.' });
+      }
+      if (isAdminIdentifier(email) || isAdminIdentifier(mobile) || pan === ADMIN_ACCOUNT.pan) {
+        return res.status(403).json({ success: false, message: 'This account identifier is reserved for platform administration.' });
+      }
+
+      let existingUser = null;
+      try {
+        const [existing] = await db.query(
+          "SELECT email, mobile_number, PANCARD_number FROM users WHERE LOWER(email)=? OR mobile_number=? OR UPPER(PANCARD_number)=?",
+          [email, mobile, pan]
+        );
+        if (existing.length > 0) existingUser = existing[0];
+      } catch (dbErr) {}
+      if (!existingUser) {
+        existingUser = IN_MEMORY_USERS.find(u =>
+          String(u.email || '').toLowerCase() === email ||
+          normalizeIndianMobile(u.mobile) === mobile ||
+          String(u.pan || '').toUpperCase() === pan
+        );
+      }
+      if (existingUser) {
+        if (String(existingUser.email || '').toLowerCase() === email) return res.status(400).json({ success: false, message: 'Email already registered.' });
+        if (normalizeIndianMobile(existingUser.mobile_number || existingUser.mobile) === mobile) return res.status(400).json({ success: false, message: 'Mobile number already registered.' });
+        if (String(existingUser.PANCARD_number || existingUser.pan || '').toUpperCase() === pan) return res.status(400).json({ success: false, message: 'PAN Card number already registered.' });
+      }
+
+      const challenge = createOtpChallenge('SIGNUP', `${email}|${mobile}`);
+      if (challenge.cooldown) {
+        return res.status(429).json({ success: false, message: `Please wait ${challenge.waitSec}s before requesting another OTP.` });
+      }
+      const delivery = await deliverOtp({ email, mobile, otp: challenge.otp, purpose: 'SIGNUP' });
+      return res.json({
+        success: true,
+        message: `6-digit verification OTP sent to ${email} and +91-${mobile}.`,
+        deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
+        ...(delivery.liveDelivered ? {} : { demoOtp: challenge.otp })
+      });
+    }
+
+    // LOGIN OTP
+    const parsed = parseLoginIdentifier(req.body.email);
+    const password = String(req.body.password || '');
+    if (!parsed.valid) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a valid email address or a valid 10-digit Indian mobile number (starting with 6-9).'
+      });
+    }
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Password is required.' });
+    }
+
+    let targetEmail = null;
+    let targetMobile = null;
+
+    if (isAdminIdentifier(parsed.value)) {
+      if (!bcrypt.compareSync(password, ADMIN_ACCOUNT.password)) {
+        return res.status(401).json({ success: false, message: 'Invalid admin password.' });
+      }
+      targetEmail = ADMIN_ACCOUNT.email;
+      targetMobile = ADMIN_ACCOUNT.mobile;
+    } else {
+      const user = await findRegisteredUserByIdentifier(parsed.type, parsed.value);
+      if (!user) {
+        return res.status(401).json({ success: false, message: 'Account not found. Please create an account first before logging in.' });
+      }
+      if (!bcrypt.compareSync(password, user.password)) {
+        return res.status(401).json({ success: false, message: 'Invalid password.' });
+      }
+      targetEmail = parsed.type === 'email' ? user.email : null;
+      targetMobile = parsed.type === 'mobile' ? user.mobile : null;
+    }
+
+    const challenge = createOtpChallenge('LOGIN', parsed.value);
+    if (challenge.cooldown) {
+      return res.status(429).json({ success: false, message: `Please wait ${challenge.waitSec}s before requesting another OTP.` });
+    }
+    const delivery = await deliverOtp({ email: targetEmail, mobile: targetMobile, otp: challenge.otp, purpose: 'LOGIN' });
+    const maskedTarget = parsed.type === 'email' ? parsed.value : `+91-${parsed.value}`;
+    return res.json({
+      success: true,
+      message: `6-digit login OTP sent to ${maskedTarget}.`,
+      deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
+      ...(delivery.liveDelivered ? {} : { demoOtp: challenge.otp })
+    });
+  } catch (err) {
+    console.error('Send OTP Error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to generate OTP.' });
+  }
+});
+
 // === AUTH ENDPOINTS ===
 app.post('/api/auth/signup', async (req, res) => {
   const firstname = String(req.body.firstname || '').trim();
   const lastname = String(req.body.lastname || '').trim();
   const email = String(req.body.email || '').trim().toLowerCase();
-  const mobile_number = String(req.body.mobile_number || '').trim();
+  const mobile_number = normalizeIndianMobile(req.body.mobile_number);
   const pan_number = String(req.body.pan_number || '').trim().toUpperCase();
   const address = String(req.body.address || '').trim();
   const password = String(req.body.password || '');
   const confirm_password = String(req.body.confirm_password || '');
+  const otp = String(req.body.otp || '').trim();
 
-  if (!firstname || !lastname || !email || !mobile_number || !pan_number || !address || !password) {
+  if (!firstname || !lastname || !req.body.email || !req.body.mobile_number || !pan_number || !address || !password) {
     return res.status(400).json({ success: false, message: "All registration fields are required" });
+  }
+
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ success: false, message: "Please enter a valid email address" });
+  }
+
+  if (!mobile_number) {
+    return res.status(400).json({ success: false, message: "Please enter a valid 10-digit Indian mobile number (starting with 6-9)" });
+  }
+
+  if (!isValidPan(pan_number)) {
+    return res.status(400).json({ success: false, message: "Please enter a valid 10-character PAN (e.g. ABCDE1234F)" });
   }
 
   if (password !== confirm_password) {
@@ -563,6 +880,11 @@ app.post('/api/auth/signup', async (req, res) => {
 
   if (password.length < 6) {
     return res.status(400).json({ success: false, message: "Password must be at least 6 characters long" });
+  }
+
+  const otpCheck = verifyOtpChallenge('SIGNUP', `${email}|${mobile_number}`, otp);
+  if (!otpCheck.ok) {
+    return res.status(400).json({ success: false, message: otpCheck.message });
   }
 
   try {
@@ -661,19 +983,31 @@ app.post('/api/auth/signup', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, otp } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ success: false, message: "Email/Mobile and password are required" });
   }
 
+  const parsedIdentifier = parseLoginIdentifier(email);
+  if (!parsedIdentifier.valid) {
+    return res.status(400).json({
+      success: false,
+      message: "Enter a valid email address or a valid 10-digit Indian mobile number (starting with 6-9)."
+    });
+  }
+
   try {
-    const loginIdentifier = String(email).trim();
+    const loginIdentifier = parsedIdentifier.value;
 
     // Exclusive Admin Login Path (cannot be bypassed by sandbox auto-creation)
     if (isAdminIdentifier(loginIdentifier)) {
       if (!bcrypt.compareSync(password, ADMIN_ACCOUNT.password)) {
         return res.status(401).json({ success: false, message: "Invalid admin password" });
+      }
+      const otpCheck = verifyOtpChallenge('LOGIN', loginIdentifier, otp);
+      if (!otpCheck.ok) {
+        return res.status(401).json({ success: false, message: otpCheck.message });
       }
       const adminSession = getUserSessionData(ADMIN_ACCOUNT.id);
       const token = jwt.sign(
@@ -705,40 +1039,7 @@ app.post('/api/auth/login', async (req, res) => {
       });
     }
 
-    let user = null;
-    const normalizedIdentifier = loginIdentifier.toLowerCase();
-    try {
-      const [rows] = await db.query(
-        "SELECT * FROM users WHERE LOWER(email)=? OR mobile_number=?", 
-        [normalizedIdentifier, loginIdentifier]
-      );
-      if (rows.length > 0) {
-        const dbUser = rows[0];
-        user = getUserSessionData(dbUser.id);
-        user.firstname = dbUser.firstname;
-        user.lastname = dbUser.lastname;
-        user.email = String(dbUser.email || '').toLowerCase();
-        user.role = 'user';
-        user.password = dbUser.password;
-        user.mobile = dbUser.mobile_number;
-        user.pan = dbUser.PANCARD_number;
-        user.address = dbUser.address;
-        user.availableBalance = parseFloat(dbUser.available_balance);
-      }
-    } catch (dbErr) {
-      console.warn("MySQL login query failed, checking in-memory users:", dbErr.message);
-    }
-
-    if (!user) {
-      const memUser = IN_MEMORY_USERS.find(u =>
-        u.id !== ADMIN_ACCOUNT.id &&
-        u.password &&
-        (String(u.email || '').toLowerCase() === normalizedIdentifier || String(u.mobile || '') === loginIdentifier)
-      );
-      if (memUser) {
-        user = memUser;
-      }
-    }
+    const user = await findRegisteredUserByIdentifier(parsedIdentifier.type, loginIdentifier);
 
     if (!user) {
       return res.status(401).json({
@@ -749,6 +1050,11 @@ app.post('/api/auth/login', async (req, res) => {
 
     if (!bcrypt.compareSync(password, user.password)) {
       return res.status(401).json({ success: false, message: "Invalid password" });
+    }
+
+    const otpCheck = verifyOtpChallenge('LOGIN', loginIdentifier, otp);
+    if (!otpCheck.ok) {
+      return res.status(401).json({ success: false, message: otpCheck.message });
     }
 
     const userRole = 'user';

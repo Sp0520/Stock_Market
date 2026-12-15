@@ -128,12 +128,28 @@ export const fetchCurrentAuthUser = async () => {
   return json.user || null;
 };
 
-export const loginUser = async (email, password) => {
+export const sendAuthOtp = async (payload) => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return await handleResponse(res);
+  } catch (err) {
+    if (!isNetworkError(err)) {
+      throw err;
+    }
+    throw new Error('Unable to reach authentication server. Please verify the server is running and try again.');
+  }
+};
+
+export const loginUser = async (email, password, otp) => {
   try {
     const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, otp })
     });
     return await handleResponse(res);
   } catch (err) {
