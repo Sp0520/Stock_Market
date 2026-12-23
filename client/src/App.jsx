@@ -1,5 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
+import { LiveTickerStrip } from './components/layout/LiveTickerStrip.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
@@ -388,6 +389,8 @@ function AppShell() {
         onLogout={handleLogOut}
       />
 
+      <LiveTickerStrip onSelectStock={handleSelectStock} />
+
       {/* Compact live stream, IST market status & Ctrl+K quick jump bar */}
       <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-between gap-3 text-[10px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
@@ -445,7 +448,7 @@ function AppShell() {
         )}
       </div>
 
-      <main className="flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
+      <main key={activeTab} className="view-enter flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
         <ErrorBoundary onReset={() => navigateTo('dashboard')}>
           <Suspense fallback={<ViewLoader />}>
             {activeTab === 'dashboard' && (

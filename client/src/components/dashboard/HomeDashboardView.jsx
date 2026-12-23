@@ -25,6 +25,7 @@ import {
 } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { Sparkline } from '../common/Sparkline.jsx';
 
 export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) => {
   const { indices: liveIndices, stocksMap: liveStocksMap, connected: streamConnected } = useMarketData();
@@ -92,11 +93,29 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center p-24 space-y-3">
-        <div className="w-8 h-8 border-2 border-slate-700 border-t-blue-500 rounded-full animate-spin" />
-        <p className="text-slate-400 text-xs font-mono">
-          Syncing market quotes &amp; portfolio...
-        </p>
+      <div className="space-y-6 max-w-7xl mx-auto pb-12">
+        <div className="bg-[#111622] border border-slate-800 rounded-2xl p-6 space-y-5">
+          <div className="flex justify-between items-center gap-4">
+            <div className="space-y-2 w-64">
+              <div className="skeleton h-3 w-36" />
+              <div className="skeleton h-7 w-56" />
+            </div>
+            <div className="flex gap-2">
+              <div className="skeleton h-9 w-28" />
+              <div className="skeleton h-9 w-32" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((k) => (
+              <div key={k} className="skeleton h-20 w-full" />
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[0, 1, 2, 3].map((k) => (
+            <div key={k} className="skeleton h-24 w-full" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -120,7 +139,9 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* 1. ACCOUNT & MARGIN SUMMARY HEADER */}
-      <div className="bg-[#111622] border border-slate-800 rounded-xl p-5 sm:p-6 space-y-5">
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#121928] via-[#101622] to-[#0e1726] border border-slate-700/70 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl shadow-black/25">
+        <div className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-400/60 to-transparent" />
+        <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
           <div>
             <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 mb-1">
@@ -208,38 +229,41 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
 
       {/* 2. BENCHMARK INDICES */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {effectiveIndices.map((idx) => {
-          const isPos = idx.change >= 0;
+        {effectiveIndices.map((idx, i) => {
+          const isPos = Number(idx.change ?? 0) >= 0;
           return (
             <div
               key={idx.symbol}
               onClick={() => (onSelectStock ? onSelectStock(idx.symbol) : setActiveTab('markets'))}
-              className="bg-[#111622] border border-slate-800 hover:border-slate-700 rounded-xl p-4 transition-colors cursor-pointer group"
+              className="lift-card bg-[#111622] border border-slate-800 rounded-2xl p-4 cursor-pointer group"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-100 group-hover:text-blue-400 transition-colors">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-semibold text-slate-100 group-hover:text-blue-400 transition-colors truncate">
                     {idx.name || idx.symbol}
                   </span>
-                  <span className="text-[10px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-[#0b0e14] border border-slate-800">
+                  <span className="text-[9px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-[#0b0e14] border border-slate-800 shrink-0">
                     {idx.exchange}
                   </span>
                 </div>
                 <span
-                  className={`flex items-center text-xs font-semibold font-mono ${
-                    isPos ? 'text-emerald-400' : 'text-rose-400'
+                  className={`flex items-center text-[11px] font-semibold font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
+                    isPos ? 'bg-emerald-500/12 text-emerald-400' : 'bg-rose-500/12 text-rose-400'
                   }`}
                 >
-                  {isPos ? <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" /> : <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />}
+                  {isPos ? <ArrowUpRight className="w-3 h-3 mr-0.5" /> : <ArrowDownRight className="w-3 h-3 mr-0.5" />}
                   {formatPercent(idx.changePercent)}
                 </span>
               </div>
-              <div className="mt-2.5 flex items-baseline justify-between">
-                <span className="text-base font-bold font-mono text-white">{formatINR(idx.price)}</span>
-                <span className={`text-[11px] font-mono ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {isPos ? '+' : ''}
-                  {Number(idx.change ?? 0).toFixed(2)}
-                </span>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <div>
+                  <span className="text-base font-bold font-mono text-white block">{formatINR(idx.price)}</span>
+                  <span className={`text-[10px] font-mono ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {isPos ? '+' : ''}
+                    {Number(idx.change ?? 0).toFixed(2)}
+                  </span>
+                </div>
+                <Sparkline positive={isPos} seed={i + 1} width={86} height={26} />
               </div>
             </div>
           );

@@ -255,11 +255,11 @@ export const FinanceHubNavbar = ({
           onClick={() => handleNavClick('dashboard')}
           className="flex items-center gap-2 cursor-pointer group flex-shrink-0"
         >
-          <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-xs">
-            F
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-xs shadow-lg shadow-blue-600/30 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
+            FN
           </div>
-          <span className="brand-font text-base sm:text-lg font-bold text-white tracking-tight">
-            Fin<span className="text-blue-400">Nexa</span>
+          <span className="brand-font text-base sm:text-lg font-extrabold text-white tracking-tight">
+            Fin<span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">Nexa</span>
           </span>
         </div>
 
@@ -404,41 +404,7 @@ export const FinanceHubNavbar = ({
         </div>
       </div>
 
-      {/* Live Multi-Device Index Ticker Strip */}
-      {liveIndices.length > 0 && (
-        <div className="border-t border-slate-800/80 bg-[#0b0e14] px-3 sm:px-6 py-1.5 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-5 sm:gap-7 min-w-max text-[11px] font-mono">
-            {liveIndices.map((idx) => {
-              const isUp = (idx.changePercent || 0) >= 0;
-              return (
-                <button
-                  key={idx.symbol}
-                  type="button"
-                  onClick={() => {
-                    onSelectStock(idx.symbol);
-                    setActiveTab('stocks');
-                  }}
-                  className="flex items-center gap-2 hover:text-white transition-colors whitespace-nowrap"
-                >
-                  <span className="text-slate-400 font-semibold">{idx.name}</span>
-                  <span className="text-slate-100 font-semibold">
-                    {Number(idx.price || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-0.5 font-medium ${
-                      isUp ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
-                    {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                    {isUp ? '+' : ''}
-                    {Number(idx.changePercent || 0).toFixed(2)}%
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Live Ticker Strip is rendered directly beneath header via LiveTickerStrip (SSE-powered) */}
 
       {/* MOBILE / TABLET SLIDE-OUT DRAWER */}
       {mobileMenuOpen && (
