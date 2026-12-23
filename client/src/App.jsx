@@ -8,6 +8,7 @@ import { ConfirmProvider } from './components/common/ConfirmModal.jsx';
 import { CommandPalette } from './components/common/CommandPalette.jsx';
 import { MarketDataProvider, useMarketData } from './context/MarketDataContext.jsx';
 import { ThemeProvider, useTheme } from './context/ThemeContext.jsx';
+import { LanguageProvider, useLanguage } from './context/LanguageContext.jsx';
 import { Sun, Moon } from 'lucide-react';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
@@ -60,6 +61,7 @@ function ViewLoader() {
 function AppShell() {
   const toast = useToast();
   const { theme, toggleTheme } = useTheme();
+  const { lang, setLang, t } = useLanguage();
   const initialRoute = parseHashRoute();
   const [activeTab, setActiveTabState] = useState(initialRoute.tab);
   const [viewMode, setViewMode] = useState('FINNEXA_TERMINAL');
@@ -394,7 +396,7 @@ function AppShell() {
             onClick={() => setShowCommandPalette(true)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 transition-colors"
           >
-            <span>Quick Jump / Search</span>
+            <span>{t('quickJump')}</span>
             <kbd className="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[9px] text-slate-400">Ctrl+K</kbd>
           </button>
           <button
@@ -405,8 +407,26 @@ function AppShell() {
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 text-slate-300 transition-colors"
           >
             {theme === 'dark' ? <Sun className="w-3 h-3 text-amber-300" /> : <Moon className="w-3 h-3 text-blue-400" />}
-            <span className="hidden sm:inline">{theme === 'dark' ? 'LIGHT' : 'DARK'}</span>
+            <span className="hidden sm:inline">{theme === 'dark' ? t('light') : t('dark')}</span>
           </button>
+          <div className="inline-flex items-center rounded-md bg-[#111622] border border-slate-800 overflow-hidden" role="group" aria-label="Language switcher">
+            {[
+              { code: 'en', label: 'EN' },
+              { code: 'hi', label: 'हिं' },
+              { code: 'gu', label: 'ગુ' }
+            ].map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => setLang(item.code)}
+                className={`px-1.5 py-1 text-[9px] font-bold transition-colors ${
+                  lang === item.code ? 'bg-blue-600/30 text-blue-300' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {marketStream.marketStatus && (
@@ -419,7 +439,7 @@ function AppShell() {
             <span className="hidden sm:inline">{marketStream.marketStatus.label}</span>
             <span className="hidden sm:inline text-slate-600">•</span>
             <span className={marketStream.connected ? 'text-cyan-400' : 'text-slate-500'}>
-              {marketStream.connected ? 'LIVE SSE' : 'FALLBACK'}
+              {marketStream.connected ? t('liveSse') : t('fallback')}
             </span>
           </div>
         )}
@@ -627,15 +647,17 @@ function AppShell() {
 
 export function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
-        <ConfirmProvider>
-          <MarketDataProvider>
-            <AppShell />
-          </MarketDataProvider>
-        </ConfirmProvider>
-      </ToastProvider>
-    </ThemeProvider>
+    <LanguageProvider>
+      <ThemeProvider>
+        <ToastProvider>
+          <ConfirmProvider>
+            <MarketDataProvider>
+              <AppShell />
+            </MarketDataProvider>
+          </ConfirmProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </LanguageProvider>
   );
 }
 

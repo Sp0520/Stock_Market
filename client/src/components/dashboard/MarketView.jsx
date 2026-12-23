@@ -8,6 +8,16 @@ import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 const ALPHABET_FILTERS = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity', 'BSE Listed Equity'];
+const SCREENER_PRESETS = [
+  { id: 'ALL', label: 'All Stocks', apply: { sector: 'ALL', performance: 'ALL', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'GAINERS', label: '🚀 Top Gainers', apply: { sector: 'ALL', performance: 'GAINERS', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'LOSERS', label: '📉 Dip Buys / Losers', apply: { sector: 'ALL', performance: 'LOSERS', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'IT_LEADERS', label: '💻 IT Leaders', apply: { sector: 'IT', performance: 'ALL', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'BANKING', label: '🏦 Banking & Finance', apply: { sector: 'Banking', performance: 'ALL', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'PHARMA', label: '💊 Pharma & Health', apply: { sector: 'Pharma', performance: 'ALL', exchange: 'ALL', letter: 'ALL' } },
+  { id: 'NSE_ONLY', label: 'NSE Mainboard', apply: { sector: 'ALL', performance: 'ALL', exchange: 'NSE', letter: 'ALL' } },
+  { id: 'BSE_ONLY', label: 'BSE Listed', apply: { sector: 'ALL', performance: 'ALL', exchange: 'BSE', letter: 'ALL' } }
+];
 
 export const MarketView = ({ onSelectStock }) => {
   const toast = useToast();
@@ -26,6 +36,16 @@ export const MarketView = ({ onSelectStock }) => {
   const [masterTotal, setMasterTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [watchlistStatus, setWatchlistStatus] = useState({});
+  const [activePreset, setActivePreset] = useState('ALL');
+
+  const applyScreenerPreset = (preset) => {
+    setActivePreset(preset.id);
+    setSectorFilter(preset.apply.sector);
+    setPerformanceFilter(preset.apply.performance);
+    setExchangeFilter(preset.apply.exchange);
+    setLetterFilter(preset.apply.letter);
+    setPage(1);
+  };
 
   // Debounce search query and reset to page 1 on filter changes
   useEffect(() => {
@@ -210,6 +230,25 @@ export const MarketView = ({ onSelectStock }) => {
             </span>
           </div>
 
+        </div>
+
+        {/* Screener Presets */}
+        <div className="flex flex-wrap items-center gap-1.5 pb-1">
+          <span className="text-[10px] font-mono text-slate-400 uppercase mr-1">Screener:</span>
+          {SCREENER_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => applyScreenerPreset(preset)}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                activePreset === preset.id
+                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                  : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
 
         {/* A-Z Alphabet Directory Filter */}
