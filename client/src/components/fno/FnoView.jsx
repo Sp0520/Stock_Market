@@ -463,7 +463,7 @@ export const FnoView = ({ onOrderExecuted }) => {
           <div className="glass-card p-3.5 rounded-2xl border border-white/10">
             <span className="text-[10px] text-slate-400 block font-bold uppercase">PCR (OI)</span>
             <span className={`text-base font-black ${chainData.pcr >= 1 ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {chainData.pcr.toFixed(2)} {chainData.pcr >= 1.1 ? '• Bullish' : chainData.pcr <= 0.8 ? '• Bearish' : '• Neutral'}
+              {Number(chainData?.pcr ?? 0).toFixed(2)} {Number(chainData?.pcr ?? 0) >= 1.1 ? '• Bullish' : Number(chainData?.pcr ?? 0) <= 0.8 ? '• Bearish' : '• Neutral'}
             </span>
           </div>
           <div className="glass-card p-3.5 rounded-2xl border border-white/10">
@@ -590,7 +590,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                               onClick={() => openOptionTicket(row, 'CE', 'BUY')}
                               className="font-black text-white hover:text-cyan-300 min-w-[54px] text-right"
                             >
-                              ₹{row.ce.ltp.toFixed(2)}
+                              ₹{Number(row?.ce?.ltp ?? 0).toFixed(2)}
                             </button>
                           </div>
                         </td>
@@ -610,7 +610,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                               onClick={() => openOptionTicket(row, 'PE', 'BUY')}
                               className="font-black text-white hover:text-cyan-300 min-w-[54px] text-left"
                             >
-                              ₹{row.pe.ltp.toFixed(2)}
+                              ₹{Number(row?.pe?.ltp ?? 0).toFixed(2)}
                             </button>
                             <button
                               onClick={() => openOptionTicket(row, 'PE', 'BUY')}
@@ -761,8 +761,8 @@ export const FnoView = ({ onOrderExecuted }) => {
                           </span>
                         </td>
                         <td className="py-3 text-right text-slate-200">{pos.lots} ({pos.lots * pos.lotSize})</td>
-                        <td className="py-3 text-right text-slate-300">₹{pos.avgPrice.toFixed(2)}</td>
-                        <td className="py-3 text-right text-white font-bold">₹{(pos.currentLtp ?? pos.avgPrice).toFixed(2)}</td>
+                        <td className="py-3 text-right text-slate-300">₹{Number(pos?.avgPrice ?? 0).toFixed(2)}</td>
+                        <td className="py-3 text-right text-white font-bold">₹{Number(pos?.currentLtp ?? pos?.avgPrice ?? 0).toFixed(2)}</td>
                         <td className={`py-3 text-right font-black ${(pos.pnl || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           {(pos.pnl || 0) >= 0 ? '+' : ''}{formatINR(pos.pnl || 0)}
                         </td>
@@ -801,7 +801,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                       <span className="text-[10px] text-slate-400 ml-2">{new Date(ord.time).toLocaleTimeString('en-IN')}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-white font-bold">{ord.lots} Lot ({ord.qty} Qty) @ ₹{ord.price.toFixed(2)}</span>
+                      <span className="text-white font-bold">{ord.lots} Lot ({ord.qty} Qty) @ ₹{Number(ord?.price ?? 0).toFixed(2)}</span>
                       {ord.realizedPnl !== undefined && (
                         <span className={`ml-3 font-bold ${ord.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                           P&amp;L: {formatINR(ord.realizedPnl)}
@@ -837,7 +837,7 @@ export const FnoView = ({ onOrderExecuted }) => {
                     : `${ticket.underlying} ${ticket.strike.toLocaleString('en-IN')} ${ticket.optionType}`}
                 </h3>
                 <span className="text-[10px] text-slate-400 font-mono">
-                  Expiry: {ticket.expiry} • 1 Lot = {ticket.lotSize} Qty • LTP: ₹{ticket.price.toFixed(2)}
+                  Expiry: {ticket.expiry} • 1 Lot = {ticket.lotSize} Qty • LTP: ₹{Number(ticket?.price ?? 0).toFixed(2)}
                 </span>
               </div>
               <button onClick={() => setTicket(null)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white">

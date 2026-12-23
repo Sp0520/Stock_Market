@@ -297,11 +297,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [showSma20, setShowSma20] = useState(true);
   const [showEma9, setShowEma9] = useState(true);
   const [showRsi14, setShowRsi14] = useState(false);
-  const liveLtp = getLiveQuote(selectedSymbol)?.price ?? stockDetails?.price;
-  const priceFlash = usePriceFlash(liveLtp);
   const [stocks, setStocks] = useState([]);
   const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
+  const liveLtp = getLiveQuote(selectedSymbol)?.price ?? stockDetails?.price;
+  const priceFlash = usePriceFlash(liveLtp);
   
   // Search & Navigation
   const [searchQuery, setSearchQuery] = useState('');
@@ -778,10 +778,10 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               </div>
               <div className="mt-1.5 flex justify-between items-baseline gap-1">
                 <span className="text-[13px] font-black text-white">
-                  {isCurrency ? `₹${ind.price.toFixed(2)}` : `₹${ind.price.toLocaleString('en-IN')}`}
+                  {isCurrency ? `₹${Number(ind?.price ?? 0).toFixed(2)}` : `₹${Number(ind?.price ?? 0).toLocaleString('en-IN')}`}
                 </span>
                 <span className={`text-[9px] font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {isUp ? '+' : ''}{ind.changePercent.toFixed(2)}%
+                  {isUp ? '+' : ''}{Number(ind?.changePercent ?? 0).toFixed(2)}%
                 </span>
               </div>
             </div>
@@ -910,7 +910,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                   </div>
                     <div className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${stockDetails.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {stockDetails.change >= 0 ? '▲' : '▼'}
-                      <span>{stockDetails.change >= 0 ? '+' : ''}{stockDetails.change.toFixed(2)} ({stockDetails.change >= 0 ? '+' : ''}{stockDetails.changePercent.toFixed(2)}%)</span>
+                      <span>{Number(stockDetails?.change ?? 0) >= 0 ? '+' : ''}{Number(stockDetails?.change ?? 0).toFixed(2)} ({Number(stockDetails?.changePercent ?? 0) >= 0 ? '+' : ''}{Number(stockDetails?.changePercent ?? 0).toFixed(2)}%)</span>
                     </div>
                   </div>
 

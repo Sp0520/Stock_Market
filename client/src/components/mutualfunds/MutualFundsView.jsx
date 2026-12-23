@@ -567,7 +567,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
                   />
                   <div className="flex justify-between text-[11px] text-slate-400 font-mono">
                     <span>Min: {formatINR(investModalFund.minLumpsum || 1000)}</span>
-                    <span>Units to receive: ~{(investAmount / investModalFund.nav).toFixed(4)}</span>
+                    <span>Units to receive: ~{(Number(investAmount || 0) / (Number(investModalFund?.nav) || 1)).toFixed(4)}</span>
                   </div>
                 </div>
 

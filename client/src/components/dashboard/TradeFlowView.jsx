@@ -450,7 +450,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
                       <div className="text-lg font-black text-white">{formatINR(stockQuote.price)}</div>
                       <div className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${stockQuote.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {stockQuote.change >= 0 ? '▲' : '▼'}
-                        <span>{stockQuote.change >= 0 ? '+' : ''}{stockQuote.change.toFixed(2)} ({stockQuote.change >= 0 ? '+' : ''}{stockQuote.changePercent.toFixed(2)}%)</span>
+                        <span>{Number(stockQuote?.change ?? 0) >= 0 ? '+' : ''}{Number(stockQuote?.change ?? 0).toFixed(2)} ({Number(stockQuote?.changePercent ?? 0) >= 0 ? '+' : ''}{Number(stockQuote?.changePercent ?? 0).toFixed(2)}%)</span>
                       </div>
                     </div>
                   )}
@@ -661,8 +661,8 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
                             </span>
                           </td>
                           <td className="p-3 text-right text-slate-200 font-bold">{ord.qty}</td>
-                          <td className="p-3 text-right text-slate-200">₹{ord.price.toFixed(2)}</td>
-                          <td className="p-3 text-right text-slate-500">₹{ord.charges.toFixed(2)}</td>
+                          <td className="p-3 text-right text-slate-200">₹{Number(ord?.price ?? 0).toFixed(2)}</td>
+                          <td className="p-3 text-right text-slate-500">₹{Number(ord?.charges ?? 0).toFixed(2)}</td>
                           <td className="p-3 text-center">
                             <span className="badge-status-completed">{ord.status}</span>
                           </td>

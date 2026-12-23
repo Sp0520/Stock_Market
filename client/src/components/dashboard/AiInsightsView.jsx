@@ -154,7 +154,7 @@ export const AiInsightsView = () => {
                   </div>
                   <div>
                     <span className="text-slate-400 block font-sans">Stop Loss</span>
-                    <span className="text-rose-400 font-extrabold">₹{rec.stopLoss || (rec.target * 0.9).toFixed(0)}</span>
+                    <span className="text-rose-400 font-extrabold">{rec.stopLoss || (Number.isFinite(Number(rec.target)) ? `₹${(Number(rec.target) * 0.9).toFixed(0)}` : '—')}</span>
                   </div>
                 </div>
               </div>
