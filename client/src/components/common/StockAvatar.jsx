@@ -1,3 +1,6 @@
+import { useState, useEffect } from 'react';
+import { getStockLogoUrl } from '../../data/stockLogos.js';
+
 const PALETTES = [
   'from-blue-600 to-cyan-500',
   'from-emerald-600 to-teal-500',
@@ -17,15 +20,24 @@ function hashSymbol(symbol) {
 }
 
 /**
- * Deterministic color-hashed monogram badge for any NSE/BSE ticker symbol.
+ * Hybrid Groww/TradingView-style stock avatar:
+ * 1. Displays the real company logo for 120+ top Indian NSE/BSE listings
+ * 2. Automatically falls back to a crisp color-hashed monogram if unmapped,
+ *    offline, blocked, or low-resolution (<16px). Zero broken image icons ever.
  */
-export function StockAvatar({ symbol = 'IN', size = 'md' }) {
+export function StockAvatar({ symbol = 'IN', name = '', size = 'md' }) {
   const clean = String(symbol || 'IN')
     .toUpperCase()
     .replace(/\.NS$|\.BO$/i, '')
     .trim();
   const initials = clean.slice(0, 2) || 'IN';
   const gradient = PALETTES[hashSymbol(clean)];
+  const logoUrl = getStockLogoUrl(clean);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
 
   const dims =
     size === 'sm'
@@ -33,6 +45,32 @@ export function StockAvatar({ symbol = 'IN', size = 'md' }) {
       : size === 'lg'
         ? 'w-11 h-11 rounded-2xl text-sm'
         : 'w-9 h-9 rounded-xl text-xs';
+
+  const padClass = size === 'sm' ? 'p-1' : 'p-1.5';
+
+  if (logoUrl && !imgFailed) {
+    return (
+      <div
+        className={`${dims} ${padClass} shrink-0 bg-white flex items-center justify-center shadow-sm ring-1 ring-slate-200/80 overflow-hidden`}
+        title={name || clean}
+      >
+        <img
+          src={logoUrl}
+          alt={`${clean} logo`}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalWidth < 16) {
+              setImgFailed(true);
+            }
+          }}
+          className="w-full h-full object-contain"
+        />
+      </div>
+    );
+  }
 
   return (
     <div

@@ -5,6 +5,7 @@ import {
   Repeat, ShieldAlert, User, ArrowRight, Command
 } from 'lucide-react';
 import { searchStocks } from '../../services/api.js';
+import { StockAvatar } from './StockAvatar.jsx';
 
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', hint: 'Overview & net worth', Icon: TrendingUp },
@@ -170,14 +171,17 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
                     active ? 'bg-blue-600/20 border border-blue-500/30' : 'border border-transparent hover:bg-slate-800/60'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-white font-mono">{s.displaySymbol || s.symbol}</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <StockAvatar symbol={s.displaySymbol || s.symbol} name={s.name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-white font-mono">{s.displaySymbol || s.symbol}</span>
                       <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
                         {s.exchange || 'NSE'}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400 truncate">{s.name}</p>
+                    </div>
                   </div>
                   <div className="text-right shrink-0">
                     {typeof s.price === 'number' && s.price > 0 ? (

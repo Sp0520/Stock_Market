@@ -7,6 +7,7 @@ import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
 import { EmptyState } from '../common/EmptyState.jsx';
+import { StockAvatar } from '../common/StockAvatar.jsx';
 
 const ALPHABET_FILTERS = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity', 'BSE Listed Equity'];
@@ -369,13 +370,16 @@ export const MarketView = ({ onSelectStock }) => {
                   }`}
                 >
                   <div>
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-white text-sm tracking-tight">{cleanDisp}</span>
-                          <span className="badge-exchange text-[9px]">{stock.exchange || 'NSE'}</span>
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <StockAvatar symbol={cleanDisp} name={stock.name} size="md" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-black text-white text-sm tracking-tight truncate">{cleanDisp}</span>
+                            <span className="badge-exchange text-[9px] shrink-0">{stock.exchange || 'NSE'}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-semibold truncate max-w-[170px] mt-0.5">{stock.name}</p>
                         </div>
-                        <p className="text-[10px] text-slate-400 font-semibold truncate max-w-[200px] mt-0.5">{stock.name}</p>
                       </div>
 
                       <button

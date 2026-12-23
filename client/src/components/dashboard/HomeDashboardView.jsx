@@ -26,6 +26,7 @@ import {
 import { formatINR, formatPercent } from '../../utils/formatters.js';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { Sparkline } from '../common/Sparkline.jsx';
+import { StockAvatar } from '../common/StockAvatar.jsx';
 
 export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) => {
   const { indices: liveIndices, stocksMap: liveStocksMap, connected: streamConnected } = useMarketData();
@@ -323,9 +324,12 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                 onClick={() => onSelectStock(s.symbol)}
                 className="px-5 py-3 flex items-center justify-between hover:bg-[#161d2d] cursor-pointer transition-colors"
               >
-                <div className="min-w-0 pr-3">
-                  <div className="text-xs font-semibold text-white">{s.symbol}</div>
-                  <div className="text-[11px] text-slate-400 truncate max-w-[220px]">{s.name}</div>
+                <div className="flex items-center gap-3 min-w-0 pr-3">
+                  <StockAvatar symbol={s.symbol} name={s.name} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white">{s.symbol}</div>
+                    <div className="text-[11px] text-slate-400 truncate max-w-[190px]">{s.name}</div>
+                  </div>
                 </div>
                 <div className="text-right font-mono shrink-0">
                   <div className="text-xs font-semibold text-slate-100">{formatINR(s.price)}</div>
@@ -361,9 +365,12 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                 onClick={() => onSelectStock(s.symbol)}
                 className="px-5 py-3 flex items-center justify-between hover:bg-[#161d2d] cursor-pointer transition-colors"
               >
-                <div className="min-w-0 pr-3">
-                  <div className="text-xs font-semibold text-white">{s.symbol}</div>
-                  <div className="text-[11px] text-slate-400 truncate max-w-[220px]">{s.name}</div>
+                <div className="flex items-center gap-3 min-w-0 pr-3">
+                  <StockAvatar symbol={s.symbol} name={s.name} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white">{s.symbol}</div>
+                    <div className="text-[11px] text-slate-400 truncate max-w-[190px]">{s.name}</div>
+                  </div>
                 </div>
                 <div className="text-right font-mono shrink-0">
                   <div className="text-xs font-semibold text-slate-100">{formatINR(s.price)}</div>
