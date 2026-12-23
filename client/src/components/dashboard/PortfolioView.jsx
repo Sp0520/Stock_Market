@@ -6,11 +6,11 @@ import {
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
 import { fetchTaxReport, fetchPortfolioPerformance } from '../../services/phase2Api.js';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
-import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 
-export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
+export const PortfolioView = ({ onSelectStock }) => {
   const toast = useToast();
   const { getLiveQuote } = useMarketData();
   const [portfolio, setPortfolio] = useState(null);

@@ -7,7 +7,7 @@ import {
   fetchSipPlans, createSipPlan, updateSipStatus, modifySipPlan, 
   fetchSipTransactions, fetchMutualFunds 
 } from '../../services/api.js';
-import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 

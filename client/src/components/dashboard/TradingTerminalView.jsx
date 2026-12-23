@@ -15,6 +15,7 @@ import {
   placeLiveBrokerOrder
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { createTriggerOrderApi } from '../../services/phase2Api.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
@@ -297,6 +298,9 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [showSma20, setShowSma20] = useState(true);
   const [showEma9, setShowEma9] = useState(true);
   const [showRsi14, setShowRsi14] = useState(false);
+  const [quickTrigType, setQuickTrigType] = useState('STOP_LOSS');
+  const [quickTrigPrice, setQuickTrigPrice] = useState('');
+  const [quickTrigBusy, setQuickTrigBusy] = useState(false);
   const [stocks, setStocks] = useState([]);
   const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
@@ -1303,6 +1307,63 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       )}
                     </button>
                   </form>
+
+                  {/* Inline Quick Stop-Loss / Target / GTT Trigger */}
+                  <div className="pt-3 mt-3 border-t border-white/10 space-y-2">
+                    <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider font-mono block">
+                      Quick Stop-Loss / Target / GTT
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select
+                        value={quickTrigType}
+                        onChange={(e) => setQuickTrigType(e.target.value)}
+                        className="glass-input px-2 py-1.5 text-[10px] text-white bg-slate-950 font-mono"
+                      >
+                        <option value="STOP_LOSS">SL</option>
+                        <option value="TARGET">TARGET</option>
+                        <option value="GTT">GTT</option>
+                      </select>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={quickTrigPrice}
+                        onChange={(e) => setQuickTrigPrice(e.target.value)}
+                        placeholder="Trigger ₹"
+                        className="glass-input px-2 py-1.5 text-[10px] text-white font-mono"
+                      />
+                      <button
+                        type="button"
+                        disabled={quickTrigBusy}
+                        onClick={async () => {
+                          const p = Number(quickTrigPrice);
+                          if (!Number.isFinite(p) || p <= 0) {
+                            toast.warning('Enter a valid trigger price.');
+                            return;
+                          }
+                          try {
+                            setQuickTrigBusy(true);
+                            const res = await createTriggerOrderApi({
+                              symbol: selectedSymbol,
+                              side: orderType,
+                              triggerType: quickTrigType,
+                              triggerPrice: p,
+                              qty: Math.max(1, Number(quantity) || 1)
+                            });
+                            toast.success(res.message || 'Trigger order placed.');
+                            setQuickTrigPrice('');
+                          } catch (err) {
+                            toast.error(err.message || 'Failed placing trigger order.');
+                          } finally {
+                            setQuickTrigBusy(false);
+                          }
+                        }}
+                        className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[10px] font-bold transition-colors"
+                      >
+                        {quickTrigBusy ? '...' : 'Set'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
 

@@ -5,7 +5,7 @@ import {
   ChevronRight, X, Info, Plus, Repeat, Calendar 
 } from 'lucide-react';
 import { fetchMutualFunds, fetchMutualFundDetails, investMutualFund, createSipPlan } from '../../services/api.js';
-import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 
 export const MutualFundsView = ({ onStartSipWithFund }) => {
