@@ -9,6 +9,7 @@ import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
 
 export const PortfolioView = ({ onSelectStock }) => {
   const toast = useToast();
@@ -252,7 +253,8 @@ export const PortfolioView = ({ onSelectStock }) => {
           { id: 'SIPS', label: `Active SIPs (${sipMetrics.plans.length})` },
           { id: 'IPOS', label: `IPO Applications (${ipoMetrics.applications.length})` },
           { id: 'TAX', label: 'Tax Report (STCG/LTCG)' },
-          { id: 'PERFORMANCE', label: 'Equity Curve & Risk' }
+          { id: 'PERFORMANCE', label: 'Equity Curve & Risk' },
+          { id: 'REBALANCER', label: 'Rebalancer' }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -351,6 +353,15 @@ export const PortfolioView = ({ onSelectStock }) => {
                 </div>
               )}
             </div>
+          )}
+
+          {/* SECTION: INTERACTIVE PORTFOLIO REBALANCER */}
+          {portfolioTab === 'REBALANCER' && (
+            <PortfolioRebalancer
+              stocksValue={stockMetrics.current ?? 0}
+              mfValue={mfMetrics.current ?? 0}
+              cashValue={profile.availableBalance ?? 0}
+            />
           )}
 
           {/* SECTION: EQUITY CURVE, DRAWDOWN & BENCHMARK COMPARISON */}

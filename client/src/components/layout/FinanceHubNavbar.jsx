@@ -12,6 +12,8 @@ import {
   LogOut,
 } from 'lucide-react';
 import { formatINR } from '../../utils/formatters.js';
+import { NotificationCenter } from './NotificationCenter.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 import { searchStocks, fetchMarketIndices } from '../../services/api.js';
 
 const NON_STOCK_SEARCH_ITEMS = [
@@ -47,6 +49,7 @@ export const FinanceHubNavbar = ({
   currentUser,
   onLogout,
 }) => {
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -295,7 +298,7 @@ export const FinanceHubNavbar = ({
                 activeTab === item.id ? 'text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              {item.label}
+              {t(`nav_${item.id}`) !== `nav_${item.id}` ? t(`nav_${item.id}`) : item.label}
               {activeTab === item.id && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500 rounded-full" />
               )}
@@ -311,7 +314,7 @@ export const FinanceHubNavbar = ({
                 isMoreTabActive || moreOpen ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              More
+              {t('nav_more')}
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -365,14 +368,7 @@ export const FinanceHubNavbar = ({
             </div>
           </div>
 
-          <button
-            onClick={() => handleNavClick('news')}
-            className="p-1.5 sm:p-2 rounded-lg border border-slate-800 hover:bg-slate-800/60 text-slate-300 relative"
-            title="Market News"
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-blue-500" />
-          </button>
+          <NotificationCenter onNavigate={handleNavClick} />
 
           {/* User Profile Avatar */}
           <div

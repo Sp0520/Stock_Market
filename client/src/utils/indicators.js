@@ -55,3 +55,60 @@ export function computeRSI(closes, period = 14) {
   }
   return out;
 }
+
+export function computeBollingerBands(closes, period = 20, multiplier = 2) {
+  const n = closes.length;
+  const upper = new Array(n).fill(null);
+  const middle = new Array(n).fill(null);
+  const lower = new Array(n).fill(null);
+  if (period <= 0 || n < period) return { upper, middle, lower };
+
+  for (let i = period - 1; i < n; i += 1) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j += 1) sum += Number(closes[j]) || 0;
+    const mean = sum / period;
+    let sqSum = 0;
+    for (let j = i - period + 1; j <= i; j += 1) {
+      const d = (Number(closes[j]) || 0) - mean;
+      sqSum += d * d;
+    }
+    const std = Math.sqrt(sqSum / period);
+    middle[i] = Number(mean.toFixed(2));
+    upper[i] = Number((mean + multiplier * std).toFixed(2));
+    lower[i] = Number((mean - multiplier * std).toFixed(2));
+  }
+  return { upper, middle, lower };
+}
+
+export function computeMACD(closes, fast = 12, slow = 26, signalPeriod = 9) {
+  const n = closes.length;
+  const macd = new Array(n).fill(null);
+  const signal = new Array(n).fill(null);
+  const histogram = new Array(n).fill(null);
+  if (n < slow) return { macd, signal, histogram };
+
+  const emaFast = computeEMA(closes, fast);
+  const emaSlow = computeEMA(closes, slow);
+
+  const validMacd = [];
+  const validIdx = [];
+  for (let i = 0; i < n; i += 1) {
+    if (emaFast[i] !== null && emaSlow[i] !== null) {
+      const v = Number((emaFast[i] - emaSlow[i]).toFixed(2));
+      macd[i] = v;
+      validMacd.push(v);
+      validIdx.push(i);
+    }
+  }
+
+  const sigSeries = computeEMA(validMacd, signalPeriod);
+  for (let k = 0; k < validIdx.length; k += 1) {
+    const idx = validIdx[k];
+    if (sigSeries[k] !== null) {
+      signal[idx] = sigSeries[k];
+      histogram[idx] = Number((macd[idx] - sigSeries[k]).toFixed(2));
+    }
+  }
+
+  return { macd, signal, histogram };
+}

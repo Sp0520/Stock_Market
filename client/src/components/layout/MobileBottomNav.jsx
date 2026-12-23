@@ -1,5 +1,6 @@
 import React from 'react';
 import { Home, TrendingUp, CandlestickChart, Layers, Wallet } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 const MOBILE_NAV_ITEMS = [
   { id: 'dashboard', label: 'Home', icon: Home },
@@ -14,6 +15,7 @@ const MOBILE_NAV_ITEMS = [
  * Provides thumb-friendly access to core trading workflows.
  */
 const MobileBottomNav = ({ activeTab, setActiveTab }) => {
+  const { t } = useLanguage();
   return (
     <nav
       aria-label="Mobile navigation"
@@ -36,7 +38,7 @@ const MobileBottomNav = ({ activeTab, setActiveTab }) => {
               )}
               <Icon className={`w-5 h-5 ${isActive ? 'drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]' : ''}`} />
               <span className={`text-[10px] tracking-tight ${isActive ? 'font-bold text-white' : 'font-medium'}`}>
-                {label}
+                {id === 'dashboard' ? t('nav_home') : t(`nav_${id}`) !== `nav_${id}` ? t(`nav_${id}`) : label}
               </span>
             </button>
           );

@@ -20,7 +20,7 @@ import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { usePriceFlash } from '../../hooks/usePriceFlash.js';
-import { computeSMA, computeEMA, computeRSI } from '../../utils/indicators.js';
+import { computeSMA, computeEMA, computeRSI, computeBollingerBands, computeMACD } from '../../utils/indicators.js';
 
 // Custom canvas-based candlestick chart component for maximum performance
 const CanvasChart = ({
@@ -29,7 +29,8 @@ const CanvasChart = ({
   hoveredCandle,
   setHoveredCandle,
   showSma20 = false,
-  showEma9 = true
+  showEma9 = true,
+  showBb20 = false
 }) => {
   const canvasRef = React.useRef(null);
   const containerRef = React.useRef(null);
@@ -138,6 +139,11 @@ const CanvasChart = ({
 
     if (showEma9) drawOverlayLine(computeEMA(closes, 9), 'rgba(167, 139, 250, 0.85)');
     if (showSma20) drawOverlayLine(computeSMA(closes, 20), 'rgba(251, 191, 36, 0.85)');
+    if (showBb20) {
+      const bands = computeBollingerBands(closes, 20, 2);
+      drawOverlayLine(bands.upper, 'rgba(56, 189, 248, 0.55)');
+      drawOverlayLine(bands.lower, 'rgba(56, 189, 248, 0.55)');
+    }
 
     if (chartMode === 'CANDLESTICK') {
       candles.forEach((c, idx) => {
@@ -236,7 +242,7 @@ const CanvasChart = ({
       ctx.textAlign = 'center';
       ctx.fillText(timeStr, x, paddingTop + plotHeight + 26);
     }
-  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9]);
+  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20]);
 
   const updateHoverAtPoint = (clientX, clientY) => {
     const canvas = canvasRef.current;
@@ -298,6 +304,8 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [showSma20, setShowSma20] = useState(true);
   const [showEma9, setShowEma9] = useState(true);
   const [showRsi14, setShowRsi14] = useState(false);
+  const [showBb20, setShowBb20] = useState(false);
+  const [showMacd, setShowMacd] = useState(false);
   const [quickTrigType, setQuickTrigType] = useState('STOP_LOSS');
   const [quickTrigPrice, setQuickTrigPrice] = useState('');
   const [quickTrigBusy, setQuickTrigBusy] = useState(false);
@@ -1020,6 +1028,24 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     >
                       RSI 14
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBb20((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                        showBb20 ? 'bg-sky-500/25 text-sky-300 border border-sky-500/40' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      BB 20
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMacd((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                        showMacd ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      MACD
+                    </button>
                   </div>
                 </div>
 
@@ -1048,6 +1074,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         setHoveredCandle={setHoveredCandle}
                         showSma20={showSma20}
                         showEma9={showEma9}
+                        showBb20={showBb20}
                       />
                     </div>
                   )}
@@ -1063,6 +1090,24 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     <div className={`flex items-center justify-between px-3.5 py-2 rounded-xl border text-[11px] font-mono ${tone}`}>
                       <span>RSI (14): <strong>{latestRsi.toFixed(2)}</strong></span>
                       <span>Zone: <strong>{zone}</strong> (70 overbought / 30 oversold)</span>
+                    </div>
+                  );
+                })()}
+
+                {showMacd && candles.length >= 26 && (() => {
+                  const res = computeMACD(candles.map((c) => c.close), 12, 26, 9);
+                  const latestM = [...res.macd].reverse().find((v) => v !== null);
+                  const latestS = [...res.signal].reverse().find((v) => v !== null);
+                  const latestH = [...res.histogram].reverse().find((v) => v !== null);
+                  if (latestM === undefined) return null;
+                  const bullish = (latestH ?? latestM) >= 0;
+                  return (
+                    <div className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border text-[11px] font-mono ${
+                      bullish ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-rose-300 border-rose-500/40 bg-rose-500/10'
+                    }`}>
+                      <span>MACD (12,26,9): <strong>{latestM.toFixed(2)}</strong></span>
+                      <span>Signal: <strong>{latestS !== undefined ? latestS.toFixed(2) : '—'}</strong></span>
+                      <span>Hist: <strong>{latestH !== undefined ? latestH.toFixed(2) : '—'}</strong> ({bullish ? 'BULLISH' : 'BEARISH'})</span>
                     </div>
                   );
                 })()}

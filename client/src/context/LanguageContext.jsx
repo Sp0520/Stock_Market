@@ -15,7 +15,16 @@ export const TRANSLATIONS = {
     kycVerified: 'KYC: Verified',
     logout: 'Logout',
     ownerConsole: 'OWNER CONSOLE',
-    loadingModule: 'Loading module...'
+    loadingModule: 'Loading module...',
+    nav_dashboard: 'Dashboard',
+    nav_markets: 'Markets',
+    nav_stocks: 'Stocks',
+    nav_fno: 'F&O',
+    nav_wallet: 'Wallet & Broker',
+    nav_portfolio: 'Portfolio',
+    nav_orders: 'Orders',
+    nav_more: 'More',
+    nav_home: 'Home'
   },
   hi: {
     quickJump: 'खोजें / जाएँ',
@@ -29,7 +38,16 @@ export const TRANSLATIONS = {
     kycVerified: 'केवाईसी: सत्यापित',
     logout: 'लॉग आउट',
     ownerConsole: 'ओनर कंसोल',
-    loadingModule: 'मॉड्यूल लोड हो रहा है...'
+    loadingModule: 'मॉड्यूल लोड हो रहा है...',
+    nav_dashboard: 'डैशबोर्ड',
+    nav_markets: 'बाज़ार',
+    nav_stocks: 'शेयर',
+    nav_fno: 'एफएंडओ',
+    nav_wallet: 'वॉलेट और ब्रोकर',
+    nav_portfolio: 'पोर्टफोलियो',
+    nav_orders: 'ऑर्डर',
+    nav_more: 'अधिक',
+    nav_home: 'होम'
   },
   gu: {
     quickJump: 'શોધો / જાઓ',
@@ -43,7 +61,16 @@ export const TRANSLATIONS = {
     kycVerified: 'કેવાયસી: ચકાસાયેલ',
     logout: 'લોગ આઉટ',
     ownerConsole: 'ઓનર કન્સોલ',
-    loadingModule: 'મોડ્યુલ લોડ થઈ રહ્યું છે...'
+    loadingModule: 'મોડ્યુલ લોડ થઈ રહ્યું છે...',
+    nav_dashboard: 'ડેશબોર્ડ',
+    nav_markets: 'બજાર',
+    nav_stocks: 'શેર',
+    nav_fno: 'એફએન્ડઓ',
+    nav_wallet: 'વોલેટ અને બ્રોકર',
+    nav_portfolio: 'પોર્ટફોલિયો',
+    nav_orders: 'ઓર્ડર',
+    nav_more: 'વધુ',
+    nav_home: 'હોમ'
   }
 };
 
