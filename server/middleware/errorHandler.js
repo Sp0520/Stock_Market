@@ -1,10 +1,21 @@
+const logger = require('../utils/logger');
+const { IS_PRODUCTION } = require('../config/env');
+
 const errorHandler = (err, req, res, next) => {
-  console.error('API Error Stack:', err.stack);
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  if (res.headersSent) {
+    return next(err);
+  }
+  logger.error('Unhandled API Error', {
+    method: req.method,
+    path: req.originalUrl,
+    message: err.message,
+    stack: IS_PRODUCTION ? undefined : err.stack
+  });
+  const statusCode = err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500);
   res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack
+    message: IS_PRODUCTION && statusCode >= 500 ? 'Internal Server Error' : (err.message || 'Internal Server Error'),
+    ...(IS_PRODUCTION ? {} : { stack: err.stack })
   });
 };
 

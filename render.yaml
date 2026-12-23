@@ -5,6 +5,7 @@ services:
     plan: free # Can be scaled up if needed
     buildCommand: npm run build
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
@@ -12,6 +13,12 @@ services:
         value: 5000
       - key: JWT_SECRET
         generateValue: true # Render will automatically generate a secure key
+      - key: ENCRYPTION_KEY
+        generateValue: true # Used for AES-256-GCM broker credential encryption
+      - key: CORS_ORIGIN
+        value: "" # Optional comma-separated allowlist (leave empty for same-origin)
+      - key: ADMIN_PASSWORD
+        generateValue: true # Rotate in Render dashboard if you prefer a custom password
       # External Market Data Keys (Optional, platform auto-fetches AMFI/NSE/BSE if blank)
       - key: STOCK_API_KEY
         value: ""

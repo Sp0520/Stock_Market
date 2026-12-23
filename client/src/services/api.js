@@ -8,8 +8,6 @@ import {
   CORPORATE_ACTIONS,
   DEFAULT_SIPS
 } from '../data/fallbackData.js';
-import NSE_EQUITY_MASTER from '../data/nseEquityMaster.json';
-import BSE_EQUITY_MASTER from '../data/bseEquityMaster.json';
 import {
   FNO_UNDERLYINGS,
   buildFallbackOptionChain,
@@ -24,52 +22,77 @@ const formatBseMarketCap = (mcCr) => {
 };
 
 const CLIENT_RICH_MAP = new Map(STOCKS_DATABASE.map(s => [s.symbol.toUpperCase(), s]));
-const CLIENT_ALL_STOCKS = (() => {
-  const list = STOCKS_DATABASE.map(s => ({ ...s, displaySymbol: s.symbol }));
-  for (const item of NSE_EQUITY_MASTER) {
-    if (!CLIENT_RICH_MAP.has(item.s)) {
-      list.push({
-        symbol: item.s,
-        displaySymbol: item.s,
-        name: item.n,
-        exchange: 'NSE',
-        sector: 'NSE Listed Equity',
-        industry: item.ser === 'BE' ? 'Trade-to-Trade (BE)' : 'Mainboard Equity',
-        series: item.ser || 'EQ',
-        faceValue: `₹${item.fv || '10'}`,
-        price: null,
-        change: 0,
-        changePercent: 0,
-        marketCap: 'NSE Listed',
-        peRatio: '—',
-        isMasterEntry: true
-      });
-    }
-  }
-  for (const item of BSE_EQUITY_MASTER) {
-    list.push({
-      symbol: `${item.s}.BO`,
-      displaySymbol: item.s,
-      scripCode: item.c,
-      name: item.n,
-      exchange: 'BSE',
-      sector: 'BSE Listed Equity',
-      industry: `BSE Group ${item.g || 'B'}`,
-      series: `GRP ${item.g || 'B'}`,
-      faceValue: `₹${item.fv || '10'}`,
-      price: null,
-      change: 0,
-      changePercent: 0,
-      marketCap: formatBseMarketCap(item.mc),
-      peRatio: '—',
-      isMasterEntry: true
-    });
-  }
-  list.sort((a, b) => (a.displaySymbol || a.symbol).localeCompare(b.displaySymbol || b.symbol) || a.exchange.localeCompare(b.exchange));
-  return list;
-})();
+let cachedClientAllStocks = null;
+let pendingClientStocksPromise = null;
 
-const getApiBaseUrl = () => {
+// Lazy-load the 650KB+ NSE/BSE master JSON files only when backend API is unavailable
+const loadClientAllStocks = async () => {
+  if (cachedClientAllStocks) return cachedClientAllStocks;
+  if (!pendingClientStocksPromise) {
+    pendingClientStocksPromise = Promise.all([
+      import('../data/nseEquityMaster.json'),
+      import('../data/bseEquityMaster.json')
+    ])
+      .then(([nseMod, bseMod]) => {
+        const NSE_EQUITY_MASTER = nseMod.default || nseMod || [];
+        const BSE_EQUITY_MASTER = bseMod.default || bseMod || [];
+        const list = STOCKS_DATABASE.map(s => ({ ...s, displaySymbol: s.symbol }));
+        for (const item of NSE_EQUITY_MASTER) {
+          if (!CLIENT_RICH_MAP.has(item.s)) {
+            list.push({
+              symbol: item.s,
+              displaySymbol: item.s,
+              name: item.n,
+              exchange: 'NSE',
+              sector: 'NSE Listed Equity',
+              industry: item.ser === 'BE' ? 'Trade-to-Trade (BE)' : 'Mainboard Equity',
+              series: item.ser || 'EQ',
+              faceValue: `₹${item.fv || '10'}`,
+              price: null,
+              change: 0,
+              changePercent: 0,
+              marketCap: 'NSE Listed',
+              peRatio: '—',
+              isMasterEntry: true
+            });
+          }
+        }
+        for (const item of BSE_EQUITY_MASTER) {
+          list.push({
+            symbol: `${item.s}.BO`,
+            displaySymbol: item.s,
+            scripCode: item.c,
+            name: item.n,
+            exchange: 'BSE',
+            sector: 'BSE Listed Equity',
+            industry: `BSE Group ${item.g || 'B'}`,
+            series: `GRP ${item.g || 'B'}`,
+            faceValue: `₹${item.fv || '10'}`,
+            price: null,
+            change: 0,
+            changePercent: 0,
+            marketCap: formatBseMarketCap(item.mc),
+            peRatio: '—',
+            isMasterEntry: true
+          });
+        }
+        list.sort((a, b) => (a.displaySymbol || a.symbol).localeCompare(b.displaySymbol || b.symbol) || a.exchange.localeCompare(b.exchange));
+        cachedClientAllStocks = list;
+        return list;
+      })
+      .catch(() => {
+        cachedClientAllStocks = STOCKS_DATABASE.map(s => ({ ...s, displaySymbol: s.symbol }));
+        return cachedClientAllStocks;
+      });
+  }
+  return pendingClientStocksPromise;
+};
+
+export const getApiBaseUrl = () => {
+  const configured = typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL;
+  if (configured && String(configured).trim()) {
+    return String(configured).trim().replace(/\/+$/, '');
+  }
   if (typeof window !== 'undefined') {
     if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
       return '/api';
@@ -226,6 +249,7 @@ export const fetchStocksDirectory = async ({
     console.warn('Backend unavailable for stock directory, using local A-Z fallback:', err.message);
   }
 
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const query = (q || '').toLowerCase().trim();
   const upperLetter = (letter || 'ALL').toUpperCase();
   let filtered = CLIENT_ALL_STOCKS.filter((s) => {
@@ -309,6 +333,7 @@ export const searchStocks = async (query = '') => {
 
   const lower = q.toLowerCase();
   if (!lower) return STOCKS_DATABASE.slice(0, 15);
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const matches = CLIENT_ALL_STOCKS.filter(s => {
     const disp = (s.displaySymbol || s.symbol).toLowerCase();
     return (
@@ -338,6 +363,7 @@ export const fetchStockDetails = async (symbol) => {
   } catch (err) {
     console.warn(`Backend unavailable for ${symbol}, using fallback stock details:`, err.message);
   }
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const stockMatch =
     CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === cleanSym) ||
     CLIENT_ALL_STOCKS.find(s => (s.displaySymbol || '').toUpperCase() === cleanSym);
@@ -391,6 +417,7 @@ export const fetchStockChart = async (symbol, timeframe = '1D') => {
   }
   
   // Synthetic OHLC candle fallback
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const asset =
     STOCKS_DATABASE.find(s => s.symbol.toUpperCase() === cleanSym) ||
     MARKET_INDICES.find(m => m.symbol.toUpperCase() === cleanSym) ||
@@ -1231,6 +1258,7 @@ export const fetchFnoChain = async (symbol = 'NIFTY 50', expiry = '') => {
   } catch (err) {
     console.warn(`Backend unavailable for F&O chain ${symbol}, using Black-Scholes fallback.`);
   }
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const upper = (symbol || 'NIFTY 50').toUpperCase().trim();
   const meta = CLIENT_ALL_STOCKS.find(s => s.symbol.toUpperCase() === upper || (s.displaySymbol || '').toUpperCase() === upper) || null;
   return buildFallbackOptionChain(symbol, expiry, meta);
@@ -1265,6 +1293,7 @@ export const fetchFnoPositions = async () => {
     }
   }
 
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const stored = JSON.parse(localStorage.getItem('guestFnoState') || '{"positions":[],"orders":[],"availableBalance":125000}');
   const updatedPositions = (stored.positions || []).map(pos => {
     const upper = (pos.underlying || '').toUpperCase().trim();
@@ -1311,6 +1340,7 @@ export const placeFnoOrder = async (payload) => {
   }
 
   // Local / Guest sandbox F&O execution
+  const CLIENT_ALL_STOCKS = await loadClientAllStocks();
   const stored = JSON.parse(localStorage.getItem('guestFnoState') || '{"positions":[],"orders":[],"availableBalance":125000}');
   const {
     underlying,

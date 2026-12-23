@@ -1,33 +1,48 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 const AuthContext = createContext(null);
 
+const USER_STORAGE_KEY = 'currentUser';
+const TOKEN_STORAGE_KEY = 'authToken';
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('trading_user');
-    return saved ? JSON.parse(saved) : {
-      name: "Rahul Sharma",
-      email: "rahul.sharma@investor.in",
-      role: "USER",
-      pan: "ABCDE1234F",
-      kycStatus: "VERIFIED"
-    };
+    try {
+      const saved = localStorage.getItem(USER_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
 
-  const [token, setToken] = useState(() => localStorage.getItem('trading_token') || 'demo_jwt_token_2026');
+  const [token, setToken] = useState(() => {
+    try {
+      return localStorage.getItem(TOKEN_STORAGE_KEY) || null;
+    } catch {
+      return null;
+    }
+  });
 
   const login = (userData, userToken) => {
     setUser(userData);
     setToken(userToken);
-    localStorage.setItem('trading_user', JSON.stringify(userData));
-    localStorage.setItem('trading_token', userToken);
+    try {
+      if (userData) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userData));
+      if (userToken) localStorage.setItem(TOKEN_STORAGE_KEY, userToken);
+    } catch {
+      // ignore storage quota errors
+    }
   };
 
   const logout = () => {
     setUser(null);
     setToken(null);
-    localStorage.removeItem('trading_user');
-    localStorage.removeItem('trading_token');
+    try {
+      localStorage.removeItem(USER_STORAGE_KEY);
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   };
 
   return (

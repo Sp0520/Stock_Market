@@ -1,45 +1,47 @@
+# Stage 1: Build React client bundle with Node 22 LTS
+FROM node:22-slim AS client-builder
+WORKDIR /build/client
+COPY client/package*.json ./
+RUN npm ci
+COPY client/ ./
+RUN npm run build
+
+# Stage 2: Production runtime (PHP 8.2 + Apache + Node.js 22 LTS)
 FROM php:8.2-apache
 
-# Install Node.js (v18), NPM, curl, and PHP extensions
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     gnupg \
-    && curl -fsSL https://deb.nodesource.com/setup_18.x | bash - \
-    && apt-get install -y nodejs \
+    ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
     && docker-php-ext-install mysqli pdo pdo_mysql \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Enable Apache modules and configure robust reverse proxy for Node API
+# Enable Apache modules and reverse proxy /api to Node server
 RUN a2enmod rewrite headers proxy proxy_http \
-    && echo "ProxyPass /api http://127.0.0.1:5000/api retry=0 timeout=60\nProxyPassReverse /api http://127.0.0.1:5000/api\nProxyPreserveHost On" > /etc/apache2/conf-available/node-api-proxy.conf \
+    && printf "ProxyPass /api http://127.0.0.1:5000/api retry=0 timeout=60\nProxyPassReverse /api http://127.0.0.1:5000/api\nProxyPreserveHost On\n" > /etc/apache2/conf-available/node-api-proxy.conf \
     && a2enconf node-api-proxy
 
-
-# Set working directory
 WORKDIR /var/www/html
 
-# Copy application files
+# Install backend production dependencies first for better layer caching
+COPY package*.json ./
+RUN npm install --omit=dev --no-audit --no-fund
+
+# Copy application sources (filtered by .dockerignore)
 COPY . /var/www/html/
+COPY --from=client-builder /build/client/dist /var/www/html/client/dist
 
-# Run React build inside the container to compile client/dist
-RUN npm run build
+# Permissions & log directory
+RUN mkdir -p /var/www/html/logs \
+    && chown -R www-data:www-data /var/www/html \
+    && chmod -R 755 /var/www/html \
+    && chmod +x /var/www/html/start.sh
 
-# Set proper permissions for Apache user
-RUN chown -R www-data:www-data /var/www/html
-RUN chmod -R 755 /var/www/html
-
-# Create logs directory with proper permissions
-RUN mkdir -p /var/www/html/logs && chown www-data:www-data /var/www/html/logs && chmod 755 /var/www/html/logs
-
-# Expose port
 EXPOSE 80
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost/ || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:5000/api/health || exit 1
 
-# Make start script executable
-RUN chmod +x /var/www/html/start.sh
-
-# Run start script as default command
 CMD ["/var/www/html/start.sh"]

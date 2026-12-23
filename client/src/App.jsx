@@ -1,41 +1,97 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
-import { HomeDashboardView } from './components/dashboard/HomeDashboardView.jsx';
-import { TradingTerminalView } from './components/dashboard/TradingTerminalView.jsx';
-import { TradeFlowView } from './components/dashboard/TradeFlowView.jsx';
-import { MarketView } from './components/dashboard/MarketView.jsx';
-import { FnoView } from './components/fno/FnoView.jsx';
-import { WalletBrokerView } from './components/wallet/WalletBrokerView.jsx';
-import { IpoView } from './components/ipo/IpoView.jsx';
-import { MutualFundsView } from './components/mutualfunds/MutualFundsView.jsx';
-import { SipView } from './components/sip/SipView.jsx';
-import { PortfolioView } from './components/dashboard/PortfolioView.jsx';
-import { OrdersView } from './components/orders/OrdersView.jsx';
-import { CalculatorsView } from './components/calculators/CalculatorsView.jsx';
-import { WatchlistView } from './components/dashboard/WatchlistView.jsx';
-import { NewsView } from './components/dashboard/NewsView.jsx';
-import { AiInsightsView } from './components/dashboard/AiInsightsView.jsx';
-import { AdminView } from './components/admin/AdminView.jsx';
-import { AuthModal } from './components/auth/AuthModal.jsx';
-import { LoginView } from './components/auth/LoginView.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
+import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
+import { ToastProvider, useToast } from './components/common/ToastProvider.jsx';
+import { LoginView } from './components/auth/LoginView.jsx';
+import { AuthModal } from './components/auth/AuthModal.jsx';
+import { useMarketStream } from './hooks/useMarketStream.js';
 import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
 import { formatINR } from './utils/formatters.js';
 
-export function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+// Route-level code splitting: load each heavy view chunk only when visited
+const HomeDashboardView = lazy(() => import('./components/dashboard/HomeDashboardView.jsx').then(m => ({ default: m.HomeDashboardView })));
+const TradingTerminalView = lazy(() => import('./components/dashboard/TradingTerminalView.jsx').then(m => ({ default: m.TradingTerminalView })));
+const TradeFlowView = lazy(() => import('./components/dashboard/TradeFlowView.jsx').then(m => ({ default: m.TradeFlowView })));
+const MarketView = lazy(() => import('./components/dashboard/MarketView.jsx').then(m => ({ default: m.MarketView })));
+const FnoView = lazy(() => import('./components/fno/FnoView.jsx').then(m => ({ default: m.FnoView })));
+const WalletBrokerView = lazy(() => import('./components/wallet/WalletBrokerView.jsx').then(m => ({ default: m.WalletBrokerView })));
+const IpoView = lazy(() => import('./components/ipo/IpoView.jsx').then(m => ({ default: m.IpoView })));
+const MutualFundsView = lazy(() => import('./components/mutualfunds/MutualFundsView.jsx').then(m => ({ default: m.MutualFundsView })));
+const SipView = lazy(() => import('./components/sip/SipView.jsx').then(m => ({ default: m.SipView })));
+const PortfolioView = lazy(() => import('./components/dashboard/PortfolioView.jsx').then(m => ({ default: m.PortfolioView })));
+const OrdersView = lazy(() => import('./components/orders/OrdersView.jsx').then(m => ({ default: m.OrdersView })));
+const CalculatorsView = lazy(() => import('./components/calculators/CalculatorsView.jsx').then(m => ({ default: m.CalculatorsView })));
+const WatchlistView = lazy(() => import('./components/dashboard/WatchlistView.jsx').then(m => ({ default: m.WatchlistView })));
+const NewsView = lazy(() => import('./components/dashboard/NewsView.jsx').then(m => ({ default: m.NewsView })));
+const AiInsightsView = lazy(() => import('./components/dashboard/AiInsightsView.jsx').then(m => ({ default: m.AiInsightsView })));
+const AdminView = lazy(() => import('./components/admin/AdminView.jsx').then(m => ({ default: m.AdminView })));
+
+const VALID_TABS = new Set([
+  'dashboard', 'markets', 'stocks', 'fno', 'wallet', 'ipo',
+  'mutual-funds', 'sip', 'portfolio', 'orders', 'calculators',
+  'watchlist', 'news', 'ai', 'admin', 'profile'
+]);
+
+function parseHashRoute() {
+  if (typeof window === 'undefined') return { tab: 'dashboard', ticker: 'RELIANCE' };
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw) return { tab: 'dashboard', ticker: 'RELIANCE' };
+  const [tabPart, tickerPart] = raw.split('/');
+  const tab = VALID_TABS.has(tabPart) ? tabPart : 'dashboard';
+  const ticker = tickerPart ? decodeURIComponent(tickerPart).toUpperCase() : 'RELIANCE';
+  return { tab, ticker };
+}
+
+function ViewLoader() {
+  return (
+    <div className="max-w-7xl mx-auto py-16 flex flex-col items-center justify-center gap-3 text-slate-400">
+      <div className="w-7 h-7 rounded-full border-2 border-blue-500/30 border-t-blue-400 animate-spin" />
+      <span className="text-xs font-mono tracking-wide">Loading module...</span>
+    </div>
+  );
+}
+
+function AppShell() {
+  const toast = useToast();
+  const initialRoute = parseHashRoute();
+  const [activeTab, setActiveTabState] = useState(initialRoute.tab);
   const [viewMode, setViewMode] = useState('FINNEXA_TERMINAL');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
-  const [selectedStockTicker, setSelectedStockTicker] = useState('RELIANCE');
+  const [selectedStockTicker, setSelectedStockTicker] = useState(initialRoute.ticker);
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [ownerPreviewMode, setOwnerPreviewMode] = useState(false);
 
+  const marketStream = useMarketStream(Boolean(currentUser || isGuestMode));
+
+  // Sync URL hash for deep linking, refresh persistence & browser back/forward
+  const navigateTo = (tab, ticker = null) => {
+    const safeTab = VALID_TABS.has(tab) ? tab : 'dashboard';
+    setActiveTabState(safeTab);
+    const nextTicker = ticker ? String(ticker).toUpperCase() : selectedStockTicker;
+    if (ticker) setSelectedStockTicker(nextTicker);
+    const nextHash = safeTab === 'stocks' && nextTicker ? `#/stocks/${encodeURIComponent(nextTicker)}` : `#/${safeTab}`;
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  };
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const { tab, ticker } = parseHashRoute();
+      setActiveTabState(tab);
+      if (tab === 'stocks' && ticker) setSelectedStockTicker(ticker);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const [portfolio, setPortfolio] = useState({
     profile: {
-      name: "Rahul Sharma",
-      email: "rahul.sharma@investor.in",
+      name: 'Rahul Sharma',
+      email: 'rahul.sharma@investor.in',
       availableBalance: 125000.00,
       totalInvested: 132000.00,
       currentAssetsValue: 154205.13,
@@ -73,7 +129,7 @@ export function App() {
             }
           })
           .catch(() => {});
-      } catch (e) {}
+      } catch {}
     }
   }, []);
 
@@ -81,7 +137,7 @@ export function App() {
 
   useEffect(() => {
     if (!isAdmin && activeTab === 'admin') {
-      setActiveTab('dashboard');
+      navigateTo('dashboard');
     }
   }, [isAdmin, activeTab]);
 
@@ -97,12 +153,12 @@ export function App() {
               ...prev,
               profile: {
                 ...prev.profile,
-                availableBalance: guestData.profile.availableBalance ?? prev.profile.availableBalance,
+                availableBalance: guestData.profile.availableBalance ?? prev.profile.availableBalance
               },
               stockMetrics: {
                 ...prev.stockMetrics,
-                holdings: guestData.holdings || prev.stockMetrics?.holdings || [],
-              },
+                holdings: guestData.holdings || prev.stockMetrics?.holdings || []
+              }
             }));
           }
         }
@@ -123,7 +179,7 @@ export function App() {
         }
       }
     } catch (err) {
-      console.warn("Portfolio sync fallback:", err.message);
+      console.warn('Portfolio sync fallback:', err.message);
     }
   };
 
@@ -134,8 +190,7 @@ export function App() {
   }, [currentUser, isGuestMode]);
 
   const handleSelectStock = (symbol) => {
-    setSelectedStockTicker(symbol);
-    setActiveTab('stocks');
+    navigateTo('stocks', symbol);
   };
 
   const handleOrderExecuted = (res) => {
@@ -145,7 +200,7 @@ export function App() {
       } else {
         setPortfolio((prev) => ({
           ...prev,
-          profile: { ...prev.profile, availableBalance: res.updatedBalance },
+          profile: { ...prev.profile, availableBalance: res.updatedBalance }
         }));
       }
     }
@@ -155,7 +210,8 @@ export function App() {
   const handleLoginSuccess = (userObj) => {
     setCurrentUser(userObj);
     setOwnerPreviewMode(false);
-    setActiveTab('dashboard');
+    navigateTo('dashboard');
+    toast.success(`Welcome back, ${userObj?.firstname || userObj?.name || 'Investor'}!`);
     loadPortfolio();
   };
 
@@ -165,8 +221,8 @@ export function App() {
     setCurrentUser(null);
     setIsGuestMode(false);
     setOwnerPreviewMode(false);
-    setActiveTab('dashboard');
-    alert('Logged out successfully.');
+    navigateTo('dashboard');
+    toast.info('Logged out successfully.');
   };
 
   if (!currentUser && !isGuestMode) {
@@ -176,11 +232,13 @@ export function App() {
           setCurrentUser(userObj);
           setIsGuestMode(false);
           setOwnerPreviewMode(false);
-          setActiveTab('dashboard');
+          navigateTo('dashboard');
+          toast.success(`Signed in as ${userObj?.firstname || userObj?.name || 'Investor'}.`);
         }}
         onContinueAsGuest={() => {
           setIsGuestMode(true);
           setOwnerPreviewMode(false);
+          toast.info('Guest sandbox mode active — simulated trades only.');
         }}
       />
     );
@@ -190,13 +248,13 @@ export function App() {
     try {
       const res = await resetAdminPersonalSandbox(500000);
       await loadPortfolio();
-      alert(res?.message || 'Admin personal sandbox reset to ₹5,00,000.');
+      toast.success(res?.message || 'Admin personal sandbox reset to ₹5,00,000.');
     } catch (err) {
-      alert('Failed resetting admin sandbox: ' + err.message);
+      toast.error('Failed resetting admin sandbox: ' + err.message);
     }
   };
 
-  // DEDICATED OWNER / ADMIN DASHBOARD (Completely separate from User Investor Dashboard)
+  // DEDICATED OWNER / ADMIN DASHBOARD
   if (isAdmin && !ownerPreviewMode) {
     return (
       <div className="min-h-screen bg-[#0b0e14] text-slate-100 flex flex-col font-sans relative">
@@ -228,7 +286,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setOwnerPreviewMode(true);
-                  setActiveTab('dashboard');
+                  navigateTo('dashboard');
                   loadPortfolio();
                 }}
                 className="px-3.5 py-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-xs font-semibold text-blue-300 transition-colors"
@@ -247,15 +305,19 @@ export function App() {
         </header>
 
         <main className="flex-1 px-3 py-5 sm:p-6 overflow-y-auto">
-          <AdminView
-            currentUser={currentUser}
-            onOpenPersonalDashboard={() => {
-              setOwnerPreviewMode(true);
-              setActiveTab('dashboard');
-              loadPortfolio();
-            }}
-            onResetPersonalSandbox={handleResetAdminSandbox}
-          />
+          <ErrorBoundary onReset={() => navigateTo('dashboard')}>
+            <Suspense fallback={<ViewLoader />}>
+              <AdminView
+                currentUser={currentUser}
+                onOpenPersonalDashboard={() => {
+                  setOwnerPreviewMode(true);
+                  navigateTo('dashboard');
+                  loadPortfolio();
+                }}
+                onResetPersonalSandbox={handleResetAdminSandbox}
+              />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
     );
@@ -295,232 +357,229 @@ export function App() {
           </div>
         </div>
       )}
-      
+
       <FinanceHubNavbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateTo}
         onSelectStock={handleSelectStock}
         availableBalance={currentAvailableBalance}
         currentUser={currentUser}
         onLogout={handleLogOut}
       />
 
+      {/* Compact live stream & IST market status bar */}
+      {marketStream.marketStatus && (
+        <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-end gap-2 text-[10px] font-mono text-slate-400">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              marketStream.connected ? (marketStream.marketStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400') : 'bg-slate-500'
+            }`}
+          />
+          <span>{marketStream.marketStatus.label}</span>
+          <span className="text-slate-600">•</span>
+          <span className={marketStream.connected ? 'text-cyan-400' : 'text-slate-500'}>
+            {marketStream.connected ? 'SSE STREAM' : 'FALLBACK'}
+          </span>
+        </div>
+      )}
+
       <main className="flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
-        
-        {/* TAB 1: GROWW/UPSTOX STYLE DASHBOARD */}
-        {activeTab === 'dashboard' && (
-          <HomeDashboardView
-            onSelectStock={handleSelectStock}
-            setActiveTab={setActiveTab}
-            currentUser={currentUser}
-          />
-        )}
-
-        {/* TAB 2: MARKETS OVERVIEW */}
-        {activeTab === 'markets' && (
-          <MarketView onSelectStock={handleSelectStock} />
-        )}
-
-        {/* TAB 3: STOCKS TRADING TERMINAL */}
-        {activeTab === 'stocks' && (
-          <div className="space-y-5 max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
-              <div className="flex items-center gap-1 bg-[#111622] p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
-                <button
-                  onClick={() => setViewMode('FINNEXA_TERMINAL')}
-                  className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors text-center ${
-                    viewMode === 'FINNEXA_TERMINAL' ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Chart Terminal
-                </button>
-                <button
-                  onClick={() => setViewMode('TRADE_FLOW')}
-                  className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors text-center ${
-                    viewMode === 'TRADE_FLOW' ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Quick Order Pad
-                </button>
-              </div>
-
-              {!currentUser ? (
-                <button
-                  onClick={() => setShowAuthModal(true)}
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold w-full sm:w-auto text-center transition-colors"
-                >
-                  Sign In to Trade
-                </button>
-              ) : (
-                <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
-                  <span className="text-xs text-emerald-400 font-medium font-mono">KYC: Verified</span>
-                  <button
-                    onClick={handleLogOut}
-                    className="py-1.5 px-3 text-xs font-medium rounded-lg border border-slate-800 text-rose-300 bg-[#111622] hover:border-rose-500/40 transition-colors"
-                  >
-                    Logout
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {viewMode === 'FINNEXA_TERMINAL' ? (
-              <TradingTerminalView 
-                selectedSymbol={selectedStockTicker} 
-                onOrderExecuted={handleOrderExecuted} 
-              />
-            ) : (
-              <TradeFlowView 
-                selectedSymbol={selectedStockTicker}
-                onOrderExecuted={handleOrderExecuted} 
+        <ErrorBoundary onReset={() => navigateTo('dashboard')}>
+          <Suspense fallback={<ViewLoader />}>
+            {activeTab === 'dashboard' && (
+              <HomeDashboardView
+                onSelectStock={handleSelectStock}
+                setActiveTab={navigateTo}
+                currentUser={currentUser}
               />
             )}
-          </div>
-        )}
 
-        {/* TAB 4: FUTURES & OPTIONS (F&O) */}
-        {activeTab === 'fno' && (
-          <FnoView onOrderExecuted={handleOrderExecuted} />
-        )}
+            {activeTab === 'markets' && (
+              <MarketView onSelectStock={handleSelectStock} />
+            )}
 
-        {/* TAB 5: WALLET, BANK & REAL BROKER API */}
-        {activeTab === 'wallet' && (
-          <WalletBrokerView onBalanceUpdated={handleOrderExecuted} />
-        )}
-
-        {/* TAB 6: INDIAN IPO HUB */}
-        {activeTab === 'ipo' && (
-          <IpoView />
-        )}
-
-        {/* TAB 5: MUTUAL FUNDS HUB */}
-        {activeTab === 'mutual-funds' && (
-          <MutualFundsView onStartSipWithFund={(fund) => setActiveTab('sip')} />
-        )}
-
-        {/* TAB 6: SIP WEALTH DASHBOARD */}
-        {activeTab === 'sip' && (
-          <SipView />
-        )}
-
-        {/* TAB 7: UNIFIED PORTFOLIO */}
-        {activeTab === 'portfolio' && (
-          <PortfolioView 
-            onSelectStock={handleSelectStock} 
-            setActiveTab={setActiveTab} 
-          />
-        )}
-
-        {/* TAB 8: ORDERS & TRANSACTIONS */}
-        {activeTab === 'orders' && (
-          <OrdersView />
-        )}
-
-        {/* TAB 9: FINANCIAL CALCULATORS */}
-        {activeTab === 'calculators' && (
-          <CalculatorsView />
-        )}
-
-        {/* TAB 10: WATCHLIST */}
-        {activeTab === 'watchlist' && (
-          <WatchlistView onSelectStock={handleSelectStock} />
-        )}
-
-        {/* TAB 11: MARKET NEWS */}
-        {activeTab === 'news' && (
-          <NewsView />
-        )}
-
-        {/* TAB 12: AI INSIGHTS */}
-        {activeTab === 'ai' && (
-          <AiInsightsView />
-        )}
-
-        {/* TAB 13: ADMIN PANEL (ONLY VIA OWNER CONSOLE) */}
-        {activeTab === 'admin' && isAdmin && (
-          <AdminView currentUser={currentUser} />
-        )}
-
-        {/* TAB 14: USER PROFILE & KYC */}
-        {activeTab === 'profile' && (
-          <div className="max-w-2xl mx-auto glass-card p-8 space-y-6 rounded-3xl border border-white/10">
-            <div className="flex items-center gap-4 border-b border-white/10 pb-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-400 to-emerald-400 flex items-center justify-center text-black font-black text-lg shadow-lg">
-                {currentUser ? (currentUser.firstname?.[0] || 'U') : 'IN'}
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-white">
-                  {currentUser ? `${currentUser.firstname || currentUser.name} ${currentUser.lastname || ''}` : 'Guest Account'}
-                </h2>
-                <p className="text-xs text-emerald-400 font-mono">SEBI KYC Status: VERIFIED</p>
-              </div>
-            </div>
-
-            {currentUser ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-                <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
-                  <span className="text-[10px] text-slate-400 block font-sans">Email Address</span>
-                  <span className="text-white font-extrabold">{currentUser.email}</span>
-                </div>
-                <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
-                  <span className="text-[10px] text-slate-400 block font-sans">Mobile Number</span>
-                  <span className="text-white font-extrabold">{currentUser.mobile_number || currentUser.mobile || '9876543210'}</span>
-                </div>
-                <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
-                  <span className="text-[10px] text-slate-400 block font-sans">PAN Card Number</span>
-                  <span className="text-cyan-400 font-extrabold uppercase">{currentUser.PANCARD_number || currentUser.pan || 'ABCDE1234F'}</span>
-                </div>
-                <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
-                  <span className="text-[10px] text-slate-400 block font-sans">Available Wallet Balance</span>
-                  <span className="text-emerald-400 font-extrabold">{formatINR(currentUser.availableBalance)}</span>
-                </div>
-                <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1 col-span-1 md:col-span-2">
-                  <span className="text-[10px] text-slate-400 block font-sans">Permanent Residential Address</span>
-                  <span className="text-slate-200 font-sans block pt-0.5 leading-relaxed">{currentUser.address || 'Mumbai, Maharashtra, India'}</span>
-                </div>
-
-                <div className="col-span-1 md:col-span-2 pt-4 flex gap-3">
-                  {isAdmin && (
+            {activeTab === 'stocks' && (
+              <div className="space-y-5 max-w-7xl mx-auto">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
+                  <div className="flex items-center gap-1 bg-[#111622] p-1 rounded-lg border border-slate-800 w-full sm:w-auto">
                     <button
-                      onClick={() => setOwnerPreviewMode(false)}
-                      className="flex-1 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl"
+                      onClick={() => setViewMode('FINNEXA_TERMINAL')}
+                      className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors text-center ${
+                        viewMode === 'FINNEXA_TERMINAL' ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'text-slate-400 hover:text-slate-200'
+                      }`}
                     >
-                      Open Owner Console
+                      Chart Terminal
                     </button>
+                    <button
+                      onClick={() => setViewMode('TRADE_FLOW')}
+                      className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors text-center ${
+                        viewMode === 'TRADE_FLOW' ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30' : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Quick Order Pad
+                    </button>
+                  </div>
+
+                  {!currentUser ? (
+                    <button
+                      onClick={() => setShowAuthModal(true)}
+                      className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold w-full sm:w-auto text-center transition-colors"
+                    >
+                      Sign In to Trade
+                    </button>
+                  ) : (
+                    <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
+                      <span className="text-xs text-emerald-400 font-medium font-mono">KYC: Verified</span>
+                      <button
+                        onClick={handleLogOut}
+                        className="py-1.5 px-3 text-xs font-medium rounded-lg border border-slate-800 text-rose-300 bg-[#111622] hover:border-rose-500/40 transition-colors"
+                      >
+                        Logout
+                      </button>
+                    </div>
                   )}
-                  <button 
-                    onClick={handleLogOut}
-                    className="flex-1 py-3 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-md shadow-rose-600/10 rounded-xl uppercase tracking-wider transition-all"
-                  >
-                    Log Out Session
-                  </button>
                 </div>
-              </div>
-            ) : (
-              <div className="text-center py-10 space-y-4">
-                <p className="text-xs text-slate-400">You are currently trading under a Guest session.</p>
-                <button 
-                  onClick={() => setShowAuthModal(true)}
-                  className="py-2.5 px-6 bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold rounded-xl shadow-lg transition-all"
-                >
-                  Log In to Access Profile
-                </button>
+
+                {viewMode === 'FINNEXA_TERMINAL' ? (
+                  <TradingTerminalView
+                    selectedSymbol={selectedStockTicker}
+                    onOrderExecuted={handleOrderExecuted}
+                  />
+                ) : (
+                  <TradeFlowView
+                    selectedSymbol={selectedStockTicker}
+                    onOrderExecuted={handleOrderExecuted}
+                  />
+                )}
               </div>
             )}
-          </div>
-        )}
 
+            {activeTab === 'fno' && (
+              <FnoView onOrderExecuted={handleOrderExecuted} />
+            )}
+
+            {activeTab === 'wallet' && (
+              <WalletBrokerView onBalanceUpdated={handleOrderExecuted} />
+            )}
+
+            {activeTab === 'ipo' && <IpoView />}
+
+            {activeTab === 'mutual-funds' && (
+              <MutualFundsView onStartSipWithFund={() => navigateTo('sip')} />
+            )}
+
+            {activeTab === 'sip' && <SipView />}
+
+            {activeTab === 'portfolio' && (
+              <PortfolioView
+                onSelectStock={handleSelectStock}
+                setActiveTab={navigateTo}
+              />
+            )}
+
+            {activeTab === 'orders' && <OrdersView />}
+
+            {activeTab === 'calculators' && <CalculatorsView />}
+
+            {activeTab === 'watchlist' && (
+              <WatchlistView onSelectStock={handleSelectStock} />
+            )}
+
+            {activeTab === 'news' && <NewsView />}
+
+            {activeTab === 'ai' && <AiInsightsView />}
+
+            {activeTab === 'admin' && isAdmin && (
+              <AdminView currentUser={currentUser} />
+            )}
+
+            {activeTab === 'profile' && (
+              <div className="max-w-2xl mx-auto glass-card p-8 space-y-6 rounded-3xl border border-white/10">
+                <div className="flex items-center gap-4 border-b border-white/10 pb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-400 to-emerald-400 flex items-center justify-center text-black font-black text-lg shadow-lg">
+                    {currentUser ? (currentUser.firstname?.[0] || 'U') : 'IN'}
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-white">
+                      {currentUser ? `${currentUser.firstname || currentUser.name} ${currentUser.lastname || ''}` : 'Guest Account'}
+                    </h2>
+                    <p className="text-xs text-emerald-400 font-mono">SEBI KYC Status: VERIFIED</p>
+                  </div>
+                </div>
+
+                {currentUser ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+                    <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
+                      <span className="text-[10px] text-slate-400 block font-sans">Email Address</span>
+                      <span className="text-white font-extrabold">{currentUser.email}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
+                      <span className="text-[10px] text-slate-400 block font-sans">Mobile Number</span>
+                      <span className="text-white font-extrabold">{currentUser.mobile_number || currentUser.mobile || '9876543210'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
+                      <span className="text-[10px] text-slate-400 block font-sans">PAN Card Number</span>
+                      <span className="text-cyan-400 font-extrabold uppercase">{currentUser.PANCARD_number || currentUser.pan || 'ABCDE1234F'}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1">
+                      <span className="text-[10px] text-slate-400 block font-sans">Available Wallet Balance</span>
+                      <span className="text-emerald-400 font-extrabold">{formatINR(currentUser.availableBalance)}</span>
+                    </div>
+                    <div className="bg-slate-950/60 p-4 rounded-xl border border-white/5 space-y-1 col-span-1 md:col-span-2">
+                      <span className="text-[10px] text-slate-400 block font-sans">Permanent Residential Address</span>
+                      <span className="text-slate-200 font-sans block pt-0.5 leading-relaxed">{currentUser.address || 'Mumbai, Maharashtra, India'}</span>
+                    </div>
+
+                    <div className="col-span-1 md:col-span-2 pt-4 flex gap-3">
+                      {isAdmin && (
+                        <button
+                          onClick={() => setOwnerPreviewMode(false)}
+                          className="flex-1 py-3 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl"
+                        >
+                          Open Owner Console
+                        </button>
+                      )}
+                      <button
+                        onClick={handleLogOut}
+                        className="flex-1 py-3 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs shadow-md shadow-rose-600/10 rounded-xl uppercase tracking-wider transition-all"
+                      >
+                        Log Out Session
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-10 space-y-4">
+                    <p className="text-xs text-slate-400">You are currently trading under a Guest session.</p>
+                    <button
+                      onClick={() => setShowAuthModal(true)}
+                      className="py-2.5 px-6 bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold rounded-xl shadow-lg transition-all"
+                    >
+                      Log In to Access Profile
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
-      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      <MobileBottomNav activeTab={activeTab} setActiveTab={navigateTo} />
 
       <AuthModal
         isOpen={showAuthModal}
         onClose={() => setShowAuthModal(false)}
         onLoginSuccess={handleLoginSuccess}
       />
-
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <AppShell />
+    </ToastProvider>
   );
 }
 

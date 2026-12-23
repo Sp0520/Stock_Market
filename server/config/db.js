@@ -1,34 +1,5 @@
 const mysql = require('mysql2');
-const path = require('path');
-const fs = require('fs');
-
-// Simple custom .env parser to avoid extra dependencies
-function loadEnv() {
-  const envPath = path.join(__dirname, '../../.env');
-  if (fs.existsSync(envPath)) {
-    try {
-      const content = fs.readFileSync(envPath, 'utf8');
-      const lines = content.split(/\r?\n/);
-      lines.forEach(line => {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
-          const index = trimmed.indexOf('=');
-          const key = trimmed.substring(0, index).trim();
-          const val = trimmed.substring(index + 1).trim().replace(/^["']|["']$/g, ''); // strip quotes
-          if (key && !process.env[key]) {
-            process.env[key] = val;
-          }
-        }
-      });
-      console.log('✅ Loaded environment variables from root .env file.');
-    } catch (err) {
-      console.warn('⚠️ Failed to parse .env file:', err.message);
-    }
-  }
-}
-
-// Load env variables
-loadEnv();
+require('./env'); // Single source of truth for .env loading
 
 const dbHost = process.env.DB_HOST || '127.0.0.1';
 const dbUser = process.env.DB_USER || 'root';

@@ -1,14 +1,31 @@
 const jwt = require('jsonwebtoken');
+const { JWT_SECRET, ADMIN_EMAIL } = require('../config/env');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'indian_stock_market_master_jwt_secret_key_2026';
+const extractBearerToken = (req) => {
+  const authHeader = req.headers['authorization'];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  return authHeader.slice(7).trim() || null;
+};
 
 const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) return next();
+  const token = extractBearerToken(req);
+  if (!token) {
+    return res.status(401).json({ success: false, message: 'Authorization token required' });
+  }
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    if (err) {
+      return res.status(403).json({ success: false, message: 'Invalid or expired token' });
+    }
+    req.user = decoded;
+    next();
+  });
+};
 
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (!err) req.user = user;
+const optionalAuthenticateToken = (req, res, next) => {
+  const token = extractBearerToken(req);
+  if (!token) return next();
+  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+    if (!err) req.user = decoded;
     next();
   });
 };
@@ -21,14 +38,23 @@ const requireAuth = (req, res, next) => {
 };
 
 const requireAdmin = (req, res, next) => {
-  if (!req.user || String(req.user.role || '').toLowerCase() !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Admin access required' });
+  if (
+    !req.user ||
+    String(req.user.role || '').toLowerCase() !== 'admin' ||
+    String(req.user.email || '').trim().toLowerCase() !== ADMIN_EMAIL
+  ) {
+    return res.status(403).json({
+      success: false,
+      message: 'Forbidden: Admin access is restricted to the platform administrator only.'
+    });
   }
   next();
 };
 
 module.exports = {
   authenticateToken,
+  optionalAuthenticateToken,
   requireAuth,
-  requireAdmin
+  requireAdmin,
+  extractBearerToken
 };

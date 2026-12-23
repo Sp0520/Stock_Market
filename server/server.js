@@ -23,7 +23,7 @@ const {
 const NSE_EQUITY_MASTER = require('./data/nseEquityMaster.json');
 const BSE_EQUITY_MASTER = require('./data/bseEquityMaster.json');
 
-const { calculateTradeCharges } = require('./services/marketEngine');
+const { calculateTradeCharges, marketEvents, getIndianMarketStatus } = require('./services/marketEngine');
 const { generateAiInsights } = require('./services/aiEngine');
 const {
   FNO_UNDERLYINGS,
@@ -37,8 +37,32 @@ const {
   fetchBrokerHoldings,
   placeBrokerOrder,
   createRazorpayOrder,
-  verifyRazorpaySignature
+  verifyRazorpaySignature,
+  getRazorpayOrder,
+  markRazorpayOrderPaid,
+  isRazorpayPaymentUsed
 } = require('./services/brokerEngine');
+const {
+  NODE_ENV,
+  IS_PRODUCTION,
+  PORT,
+  JWT_SECRET,
+  ADMIN_EMAIL,
+  ADMIN_MOBILE,
+  ADMIN_PASSWORD,
+  CORS_ORIGINS,
+  APP_VERSION
+} = require('./config/env');
+const { authenticateToken, optionalAuthenticateToken, requireAdmin } = require('./middleware/authMiddleware');
+const errorHandler = require('./middleware/errorHandler');
+const {
+  securityHeaders,
+  createRateLimiter,
+  parsePositiveInteger,
+  parsePositiveAmount
+} = require('./middleware/security');
+const { encryptObject, decryptObject } = require('./utils/crypto');
+const logger = require('./utils/logger');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -101,17 +125,114 @@ const ALL_STOCKS_DIRECTORY = (() => {
 const ALL_STOCKS_MAP = new Map(ALL_STOCKS_DIRECTORY.map(s => [s.symbol.toUpperCase(), s]));
 
 const app = express();
-const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+// Security headers & hardened CORS configuration
+app.use(securityHeaders);
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow non-browser / same-origin requests or explicitly allowlisted origins
+    if (!origin || !CORS_ORIGINS || CORS_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    if (!IS_PRODUCTION) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS policy'));
+  },
+  credentials: true
+}));
+app.use(express.json({ limit: '1mb' }));
 
-const JWT_SECRET = process.env.JWT_SECRET || 'indian_stock_market_jwt_secret_key_2026';
+// Rate limiters for sensitive endpoints
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: 'Too many authentication attempts. Please wait a few minutes and try again.'
+});
+const otpRateLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 15,
+  message: 'Too many OTP requests. Please try again later.'
+});
+const orderRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: 'Order rate limit reached. Please slow down.'
+});
+
+app.use('/api/auth/login', authRateLimiter);
+app.use('/api/auth/signup', authRateLimiter);
+app.use('/api/auth/send-otp', otpRateLimiter);
+
+// Health Check & Market Status Endpoints
+app.get('/api/health', async (req, res) => {
+  let dbStatus = 'disconnected';
+  try {
+    await db.query('SELECT 1');
+    dbStatus = 'connected';
+  } catch {
+    dbStatus = 'fallback_in_memory';
+  }
+  const marketStatus = getIndianMarketStatus();
+  res.json({
+    success: true,
+    status: 'ok',
+    version: APP_VERSION,
+    env: NODE_ENV,
+    uptimeSec: Math.round(process.uptime()),
+    db: dbStatus,
+    marketStatus,
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Real-Time Server-Sent Events (SSE) Market Tick Stream
+app.get('/api/stream/market', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  const sendPayload = (payload) => {
+    try {
+      res.write(`event: tick\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch {
+      // ignore closed socket
+    }
+  };
+
+  // Send immediate snapshot
+  sendPayload({
+    timestamp: new Date().toISOString(),
+    dataMode: getIndianMarketStatus().isOpen ? 'SIMULATED_LIVE_HOURS' : 'SIMULATED_AFTER_HOURS',
+    marketStatus: getIndianMarketStatus(),
+    indices: MARKET_INDICES,
+    stocks: STOCKS_DATABASE.slice(0, 20).map((s) => ({
+      symbol: s.symbol,
+      price: s.price,
+      change: s.change,
+      changePercent: s.changePercent
+    }))
+  });
+
+  const onTick = (payload) => sendPayload(payload);
+  marketEvents.on('tick', onTick);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      // ignore
+    }
+  }, 25000);
+  if (heartbeat.unref) heartbeat.unref();
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    marketEvents.off('tick', onTick);
+  });
+});
 
 // Exclusive Platform Administrator Account (single owner-only admin ID)
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@finnexa.in').trim().toLowerCase();
-const ADMIN_MOBILE = (process.env.ADMIN_MOBILE || '9000000001').trim();
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
 const ADMIN_PASSWORD_HASH = bcrypt.hashSync(ADMIN_PASSWORD, 10);
 const ADMIN_ACCOUNT = {
   id: 9001,
@@ -360,45 +481,7 @@ const syncUserBalanceAndTxnsFromDb = async (userId) => {
   return user;
 };
 
-// Middleware to verify JWT token
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) return res.status(401).json({ success: false, message: "Authorization token required" });
-
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (err) return res.status(403).json({ success: false, message: "Invalid or expired token" });
-    req.user = decoded;
-    next();
-  });
-};
-
-// Middleware to restrict routes exclusively to the platform administrator
-const requireAdmin = (req, res, next) => {
-  if (
-    !req.user ||
-    String(req.user.role || '').toLowerCase() !== 'admin' ||
-    String(req.user.email || '').trim().toLowerCase() !== ADMIN_ACCOUNT.email
-  ) {
-    return res.status(403).json({
-      success: false,
-      message: "Forbidden: Admin access is restricted to the platform administrator only."
-    });
-  }
-  next();
-};
-
-// Middleware to optionally capture token (for endpoints that can be public or private)
-const optionalAuthenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) return next();
-
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (!err) req.user = decoded;
-    next();
-  });
-};
+// Auth middlewares imported from ./middleware/authMiddleware (single source of truth)
 
 const INDEX_TICKER_MAP = {
   "NIFTY 50": "^NSEI",
@@ -578,9 +661,12 @@ function getMarketStatus() {
   };
 }
 
-// Start background cache updates
-refreshStockCache();
-setInterval(refreshStockCache, 60000); // refresh every 1 minute
+// Start background cache updates (skipped during automated tests)
+if (NODE_ENV !== 'test') {
+  refreshStockCache();
+  const stockRefreshTimer = setInterval(refreshStockCache, 60000); // refresh every 1 minute
+  if (stockRefreshTimer.unref) stockRefreshTimer.unref();
+}
 
 // === AUTH VALIDATORS & OTP ENGINE ===
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -903,7 +989,7 @@ app.post('/api/auth/send-otp', async (req, res) => {
         success: true,
         message: `6-digit verification OTP sent to ${email} and +91-${mobile}.`,
         deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
-        ...(delivery.liveDelivered ? {} : { demoOtp: challenge.otp })
+        ...(!delivery.liveDelivered && !IS_PRODUCTION ? { demoOtp: challenge.otp } : {})
       });
     }
 
@@ -952,7 +1038,7 @@ app.post('/api/auth/send-otp', async (req, res) => {
       success: true,
       message: `6-digit login OTP sent${channelNote} (${maskedTarget}).`,
       deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
-      ...(delivery.liveDelivered ? {} : { demoOtp: challenge.otp })
+      ...(!delivery.liveDelivered && !IS_PRODUCTION ? { demoOtp: challenge.otp } : {})
     });
   } catch (err) {
     console.error('Send OTP Error:', err);
@@ -1889,18 +1975,18 @@ app.get('/api/portfolio', authenticateToken, async (req, res) => {
 });
 
 // === ORDER EXECUTION ===
-app.post('/api/orders/place', authenticateToken, async (req, res) => {
+app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, res) => {
   const userId = req.user.id;
   const { symbol, type, orderCategory, qty, price } = req.body;
   const normalizedType = String(type || '').toUpperCase().trim();
   const normalizedCategory = String(orderCategory || 'MARKET').toUpperCase().trim();
 
-  if (!symbol || !['BUY', 'SELL'].includes(normalizedType) || !qty) {
+  if (!symbol || !['BUY', 'SELL'].includes(normalizedType) || qty === undefined || qty === null) {
     return res.status(400).json({ success: false, message: "Invalid order payload" });
   }
 
-  const numQty = parseInt(qty, 10);
-  if (isNaN(numQty) || numQty <= 0) return res.status(400).json({ success: false, message: "Quantity must be greater than 0" });
+  const numQty = parsePositiveInteger(qty);
+  if (!numQty) return res.status(400).json({ success: false, message: "Quantity must be a positive whole number" });
 
   const upperSymbol = String(symbol).toUpperCase().trim();
   const cleanedSymbol = cleanTickerSymbol(upperSymbol);
@@ -1922,7 +2008,7 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
     }
   }
 
-  if (isNaN(executionPrice) || executionPrice <= 0) {
+  if (!Number.isFinite(executionPrice) || executionPrice <= 0) {
     return res.status(400).json({ success: false, message: "Unable to retrieve a valid execution price for this stock." });
   }
 
@@ -1939,9 +2025,12 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
 
       // Lock user for update
       const [userRows] = await connection.query("SELECT available_balance FROM users WHERE id=? FOR UPDATE", [userId]);
+      if (!userRows || userRows.length === 0) {
+        throw new Error("User account not found.");
+      }
       const balance = parseFloat(userRows[0].available_balance);
 
-      if (type === 'BUY') {
+      if (normalizedType === 'BUY') {
         if (balance < totalAmountNeeded) {
           throw new Error("Insufficient funds in account wallet.");
         }
@@ -1961,7 +2050,7 @@ app.post('/api/orders/place', authenticateToken, async (req, res) => {
           [totalAmountNeeded, `TXN_BUY_${Math.floor(100000 + Math.random() * 900000)}`, `Bought ${numQty} shares of ${symbol}`, userId]
         );
 
-      } else if (type === 'SELL') {
+      } else if (normalizedType === 'SELL') {
         // Check active shares count
         const [holdings] = await connection.query(
           "SELECT SUM(qty) as total_qty FROM stock_details WHERE user_id=? AND stock_name=? AND status=1",
@@ -2218,28 +2307,37 @@ app.delete('/api/watchlist/:symbol', authenticateToken, async (req, res) => {
 app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { amount, method } = req.body;
-  const numAmt = parseFloat(amount);
+  const numAmt = parsePositiveAmount(amount, { min: 1, max: 10_000_000 });
   
-  if (!numAmt || numAmt <= 0) return res.status(400).json({ success: false, message: "Amount must be greater than 0" });
+  if (!numAmt) return res.status(400).json({ success: false, message: "Deposit amount must be between ₹1 and ₹1,00,00,000." });
 
   const user = getUserSessionData(userId);
-  const txnId = `DEP_${Math.floor(10000 + Math.random() * 90000)}`;
+  const txnId = `DEP_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
   let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
 
   if (!isAdminUserId(userId)) {
+    let connection = null;
     try {
-      await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
-      await db.query(
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query("SELECT available_balance FROM users WHERE id=? FOR UPDATE", [userId]);
+      await connection.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
+      await connection.query(
         "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
         [numAmt, txnId, `Deposit via ${method || 'UPI'}`, userId]
       );
-
-      const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      const [rows] = await connection.query("SELECT available_balance FROM users WHERE id=?", [userId]);
       if (rows && rows[0]) {
         finalBalance = parseFloat(rows[0].available_balance);
       }
+      await connection.commit();
     } catch (err) {
-      console.warn("Funds deposit DB update failed, executing in-memory fallback:", err.message);
+      if (connection) {
+        try { await connection.rollback(); } catch {}
+      }
+      logger.warn('Funds deposit DB transaction failed, executing in-memory fallback', { message: err.message });
+    } finally {
+      if (connection) connection.release();
     }
   }
 
@@ -2264,39 +2362,51 @@ app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
 app.post('/api/funds/withdraw', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { amount, bankAccountId, bankLabel } = req.body;
-  const numAmt = parseFloat(amount);
+  const numAmt = parsePositiveAmount(amount, { min: 1, max: 10_000_000 });
 
-  if (!numAmt || numAmt <= 0) return res.status(400).json({ success: false, message: "Amount must be greater than 0" });
+  if (!numAmt) return res.status(400).json({ success: false, message: "Withdrawal amount must be between ₹1 and ₹1,00,00,000." });
 
   const user = getUserSessionData(userId);
   const selectedBank = (user.bankAccounts || []).find(b => b.id === bankAccountId) || (user.bankAccounts || []).find(b => b.isPrimary);
   const targetLabel = bankLabel || (selectedBank ? `${selectedBank.bankName} (${selectedBank.maskedAccount})` : "Linked Bank Account");
-  const txnId = `WIT_${Math.floor(10000 + Math.random() * 90000)}`;
+  const txnId = `WIT_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
   let finalBalance = null;
   let dbInsufficient = false;
 
   if (!isAdminUserId(userId)) {
+    let connection = null;
     try {
-      const [userRows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      const [userRows] = await connection.query("SELECT available_balance FROM users WHERE id=? FOR UPDATE", [userId]);
       if (userRows && userRows[0]) {
         const dbBalance = parseFloat(userRows[0].available_balance);
         if (dbBalance < numAmt) {
           dbInsufficient = true;
+          await connection.rollback();
         } else {
-          await db.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
-          await db.query(
+          await connection.query("UPDATE users SET available_balance = available_balance - ? WHERE id=?", [numAmt, userId]);
+          await connection.query(
             "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
             [numAmt, txnId, `IMPS Withdrawal to ${targetLabel}`, userId]
           );
-          const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+          const [rows] = await connection.query("SELECT available_balance FROM users WHERE id=?", [userId]);
           if (rows && rows[0]) {
             finalBalance = parseFloat(rows[0].available_balance);
           }
+          await connection.commit();
         }
+      } else {
+        await connection.rollback();
       }
     } catch (err) {
-      console.warn("Funds withdrawal DB update failed, executing in-memory fallback:", err.message);
+      if (connection) {
+        try { await connection.rollback(); } catch {}
+      }
+      logger.warn('Funds withdrawal DB transaction failed, executing in-memory fallback', { message: err.message });
+    } finally {
+      if (connection) connection.release();
     }
   }
 
@@ -2740,13 +2850,17 @@ app.post('/api/mutual-funds/invest', authenticateToken, async (req, res) => {
 // ============================================================
 // 3. SIP MODULE ENDPOINTS
 // ============================================================
-app.get('/api/sip', async (req, res) => {
-  const token = req.headers['authorization'];
-  if (!token) return res.json({ success: true, data: [] });
+app.get('/api/sip', optionalAuthenticateToken, async (req, res) => {
+  if (!req.user) {
+    const authHeader = req.headers['authorization'];
+    if (authHeader) {
+      return res.status(401).json({ success: false, message: "Invalid session" });
+    }
+    return res.json({ success: true, data: [] });
+  }
   
   try {
-    const decoded = jwt.verify(token.split(' ')[1], JWT_SECRET);
-    const user = getUserSessionData(decoded.id);
+    const user = getUserSessionData(req.user.id);
 
     // Sync live NAV for active SIPs
     const updatedPlans = await Promise.all((user.sipPlans || []).map(async plan => {
@@ -3735,14 +3849,15 @@ app.delete('/api/bank/accounts/:id', authenticateToken, (req, res) => {
 });
 
 app.post('/api/razorpay/create-order', authenticateToken, async (req, res) => {
-  const numAmt = parseFloat(req.body.amount);
-  if (!numAmt || numAmt < 10) {
-    return res.status(400).json({ success: false, message: "Minimum Razorpay deposit is ₹10." });
+  const numAmt = parsePositiveAmount(req.body.amount, { min: 10, max: 10_000_000 });
+  if (!numAmt) {
+    return res.status(400).json({ success: false, message: "Razorpay deposit must be between ₹10 and ₹1,00,00,000." });
   }
   try {
     const data = await createRazorpayOrder({
       amountInr: numAmt,
-      receipt: `finnexa_${req.user.id}_${Date.now()}`
+      receipt: `finnexa_${req.user.id}_${Date.now()}`,
+      userId: req.user.id
     });
     res.json({ success: true, ...data });
   } catch (err) {
@@ -3753,10 +3868,14 @@ app.post('/api/razorpay/create-order', authenticateToken, async (req, res) => {
 app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount, method = 'Razorpay UPI' } = req.body;
-  const numAmt = parseFloat(amount);
 
-  if (!numAmt || numAmt <= 0) {
-    return res.status(400).json({ success: false, message: "Valid deposit amount required." });
+  if (!razorpay_order_id || !razorpay_payment_id) {
+    return res.status(400).json({ success: false, message: "Razorpay order ID and payment ID are required." });
+  }
+
+  // Prevent replay of an already-processed payment
+  if (isRazorpayPaymentUsed(razorpay_payment_id)) {
+    return res.status(409).json({ success: false, message: "This payment has already been verified and credited." });
   }
 
   const isValid = verifyRazorpaySignature({ razorpay_order_id, razorpay_payment_id, razorpay_signature });
@@ -3764,31 +3883,60 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
     return res.status(400).json({ success: false, message: "Razorpay signature verification failed." });
   }
 
+  // Prefer server-recorded order amount and verify order ownership
+  const serverOrder = getRazorpayOrder(razorpay_order_id);
+  if (!serverOrder) {
+    return res.status(400).json({ success: false, message: "Unknown or expired Razorpay order ID." });
+  }
+  if (serverOrder.userId !== null && String(serverOrder.userId) !== String(userId)) {
+    return res.status(403).json({ success: false, message: "Order does not belong to the authenticated user." });
+  }
+  if (serverOrder.status === 'paid') {
+    return res.status(409).json({ success: false, message: "This order has already been credited." });
+  }
+
+  const numAmt = Number(serverOrder.amountInr) || parsePositiveAmount(amount, { min: 10, max: 10_000_000 });
+  if (!numAmt || numAmt <= 0) {
+    return res.status(400).json({ success: false, message: "Valid deposit amount required." });
+  }
+
+  markRazorpayOrderPaid(razorpay_order_id, razorpay_payment_id);
+
   const user = getUserSessionData(userId);
   let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
   if (!isAdminUserId(userId)) {
+    let connection = null;
     try {
-      await db.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
-      await db.query(
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query("SELECT available_balance FROM users WHERE id=? FOR UPDATE", [userId]);
+      await connection.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [numAmt, userId]);
+      await connection.query(
         "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-        [numAmt, razorpay_payment_id || `RZP_${Date.now()}`, `Deposit via ${method}`, userId]
+        [numAmt, razorpay_payment_id, `Deposit via ${method}`, userId]
       );
-      const [rows] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      const [rows] = await connection.query("SELECT available_balance FROM users WHERE id=?", [userId]);
       if (rows && rows[0]) {
         finalBalance = parseFloat(rows[0].available_balance);
       }
+      await connection.commit();
     } catch (err) {
-      // fallback to in-memory session store
+      if (connection) {
+        try { await connection.rollback(); } catch {}
+      }
+      logger.warn('Razorpay verify DB update failed, using in-memory fallback', { message: err.message });
+    } finally {
+      if (connection) connection.release();
     }
   }
 
   user.availableBalance = finalBalance;
-  const txnId = razorpay_payment_id || `RZP_${Date.now()}`;
+  const txnId = razorpay_payment_id;
   user.transactions.unshift({
     id: txnId,
     payment_date: new Date().toISOString(),
     payment_id: txnId,
-    description: `Deposit via ${method} (${razorpay_order_id || 'Razorpay'})`,
+    description: `Deposit via ${method} (${razorpay_order_id})`,
     status: 'COMPLETED',
     debit: 0,
     credit: numAmt
@@ -3850,7 +3998,7 @@ app.post('/api/broker/connect', authenticateToken, async (req, res) => {
       brokerId: upperBroker,
       brokerName: brokerMeta.name,
       clientId: creds.clientId,
-      creds,
+      encryptedCreds: encryptObject(creds),
       lastFunds: funds,
       connectedAt: new Date().toISOString()
     };
@@ -3907,7 +4055,10 @@ app.get('/api/broker/funds', authenticateToken, async (req, res) => {
     return res.status(400).json({ success: false, message: "No broker connected." });
   }
   try {
-    const funds = await fetchBrokerFunds(user.brokerSession.brokerId, user.brokerSession.creds);
+    const creds = user.brokerSession.encryptedCreds
+      ? decryptObject(user.brokerSession.encryptedCreds)
+      : user.brokerSession.creds;
+    const funds = await fetchBrokerFunds(user.brokerSession.brokerId, creds);
     user.brokerSession.lastFunds = funds;
     res.json({ success: true, data: funds });
   } catch (err) {
@@ -3921,14 +4072,17 @@ app.get('/api/broker/holdings', authenticateToken, async (req, res) => {
     return res.status(400).json({ success: false, message: "No broker connected." });
   }
   try {
-    const holdings = await fetchBrokerHoldings(user.brokerSession.brokerId, user.brokerSession.creds);
+    const creds = user.brokerSession.encryptedCreds
+      ? decryptObject(user.brokerSession.encryptedCreds)
+      : user.brokerSession.creds;
+    const holdings = await fetchBrokerHoldings(user.brokerSession.brokerId, creds);
     res.json({ success: true, data: holdings });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
 });
 
-app.post('/api/broker/order', authenticateToken, async (req, res) => {
+app.post('/api/broker/order', authenticateToken, orderRateLimiter, async (req, res) => {
   const user = getUserSessionData(req.user.id);
   if (!user.brokerSession || user.tradingMode !== 'LIVE') {
     return res.status(400).json({
@@ -3944,7 +4098,10 @@ app.post('/api/broker/order', authenticateToken, async (req, res) => {
   }
 
   try {
-    const result = await placeBrokerOrder(user.brokerSession.brokerId, user.brokerSession.creds, req.body);
+    const creds = user.brokerSession.encryptedCreds
+      ? decryptObject(user.brokerSession.encryptedCreds)
+      : user.brokerSession.creds;
+    const result = await placeBrokerOrder(user.brokerSession.brokerId, creds, req.body);
     res.json({
       success: true,
       message: `LIVE order sent to ${user.brokerSession.brokerName}! Broker Order ID: ${result.brokerOrderId || 'SUBMITTED'}`,
@@ -3962,22 +4119,35 @@ app.post('/api/broker/order', authenticateToken, async (req, res) => {
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
 
+// 404 handler for unknown API routes & centralized error handler
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ success: false, message: `API route not found: ${req.method} ${req.originalUrl}` });
+});
+app.use(errorHandler);
+
 app.get('*', (req, res) => {
   if (!req.path.startsWith('/api')) {
     res.sendFile(path.join(clientDistPath, 'index.html'));
   }
 });
 
-// Prevent unhandled errors from crashing the background API server
-process.on('uncaughtException', (err) => {
-  console.error('🛡️ Uncaught Exception caught by server safety handler:', err?.message || err);
-});
+if (require.main === module) {
+  // Prevent unhandled errors from crashing the background API server
+  process.on('uncaughtException', (err) => {
+    logger.error('Uncaught Exception caught by server safety handler', { message: err?.message || String(err) });
+  });
 
-process.on('unhandledRejection', (reason) => {
-  console.error('🛡️ Unhandled Rejection caught by server safety handler:', reason?.message || reason);
-});
+  process.on('unhandledRejection', (reason) => {
+    logger.error('Unhandled Rejection caught by server safety handler', { message: reason?.message || String(reason) });
+  });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Indian Stock Market Trading Server listening on 0.0.0.0:${PORT}`);
-});
+  app.listen(PORT, '0.0.0.0', () => {
+    logger.info(`Indian Stock Market Trading Server listening on 0.0.0.0:${PORT}`, {
+      env: NODE_ENV,
+      version: APP_VERSION
+    });
+  });
+}
+
+module.exports = app;
 

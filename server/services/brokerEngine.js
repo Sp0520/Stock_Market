@@ -1,4 +1,46 @@
 const crypto = require('crypto');
+const { IS_PRODUCTION, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../config/env');
+const { timingSafeHexEqual } = require('../utils/crypto');
+
+// Server-side order registry & payment idempotency ledger
+const PENDING_RAZORPAY_ORDERS = new Map();
+const USED_RAZORPAY_PAYMENTS = new Set();
+
+function recordRazorpayOrder({ orderId, userId, amountInr, mode }) {
+  if (!orderId) return;
+  PENDING_RAZORPAY_ORDERS.set(orderId, {
+    orderId,
+    userId,
+    amountInr: Number(amountInr),
+    mode,
+    status: 'created',
+    createdAt: Date.now()
+  });
+  // Bound memory: prune orders older than 24h
+  if (PENDING_RAZORPAY_ORDERS.size > 5000) {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    for (const [k, v] of PENDING_RAZORPAY_ORDERS.entries()) {
+      if (v.createdAt < cutoff) PENDING_RAZORPAY_ORDERS.delete(k);
+    }
+  }
+}
+
+function getRazorpayOrder(orderId) {
+  return PENDING_RAZORPAY_ORDERS.get(orderId) || null;
+}
+
+function markRazorpayOrderPaid(orderId, paymentId) {
+  const existing = PENDING_RAZORPAY_ORDERS.get(orderId);
+  if (existing) {
+    existing.status = 'paid';
+    existing.paymentId = paymentId;
+  }
+  if (paymentId) USED_RAZORPAY_PAYMENTS.add(paymentId);
+}
+
+function isRazorpayPaymentUsed(paymentId) {
+  return Boolean(paymentId && USED_RAZORPAY_PAYMENTS.has(paymentId));
+}
 
 const SUPPORTED_BROKERS = [
   {
@@ -309,9 +351,9 @@ async function placeBrokerOrder(brokerId, creds, order) {
   throw new Error(`Live order placement not supported for broker ${brokerId}`);
 }
 
-async function createRazorpayOrder({ amountInr, receipt }) {
-  const keyId = process.env.RAZORPAY_KEY_ID || '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+async function createRazorpayOrder({ amountInr, receipt, userId = null }) {
+  const keyId = process.env.RAZORPAY_KEY_ID !== undefined ? process.env.RAZORPAY_KEY_ID.trim() : RAZORPAY_KEY_ID;
+  const keySecret = process.env.RAZORPAY_KEY_SECRET !== undefined ? process.env.RAZORPAY_KEY_SECRET.trim() : RAZORPAY_KEY_SECRET;
   const amountPaise = Math.round(parseFloat(amountInr) * 100);
 
   if (keyId && keySecret) {
@@ -333,36 +375,49 @@ async function createRazorpayOrder({ amountInr, receipt }) {
     if (!res.ok) {
       throw new Error(json.error?.description || `Razorpay order creation failed (${res.status})`);
     }
+    const mode = keyId.startsWith('rzp_live_') ? 'RAZORPAY_LIVE' : 'RAZORPAY_TEST';
+    recordRazorpayOrder({ orderId: json.id, userId, amountInr, mode });
     return {
-      mode: keyId.startsWith('rzp_live_') ? 'RAZORPAY_LIVE' : 'RAZORPAY_TEST',
+      mode,
       keyId,
       order: json
     };
   }
 
+  const order = {
+    id: `order_sbx_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    amount: amountPaise,
+    currency: 'INR',
+    receipt: receipt || `rcpt_${Date.now()}`,
+    status: 'created'
+  };
+  recordRazorpayOrder({ orderId: order.id, userId, amountInr, mode: 'SANDBOX_SIMULATION' });
+
   return {
     mode: 'SANDBOX_SIMULATION',
     keyId: 'rzp_test_finnexa_sandbox',
-    order: {
-      id: `order_sbx_${Date.now()}`,
-      amount: amountPaise,
-      currency: 'INR',
-      receipt: receipt || `rcpt_${Date.now()}`,
-      status: 'created'
-    }
+    order
   };
 }
 
 function verifyRazorpaySignature({ razorpay_order_id, razorpay_payment_id, razorpay_signature }) {
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
+  if (!razorpay_order_id || !razorpay_payment_id) {
+    return false;
+  }
+  const keySecret = process.env.RAZORPAY_KEY_SECRET !== undefined ? process.env.RAZORPAY_KEY_SECRET.trim() : RAZORPAY_KEY_SECRET;
   if (!keySecret) {
-    return Boolean(razorpay_order_id && razorpay_payment_id);
+    // Fail closed in production; allow clearly-prefixed sandbox simulation orders in non-production only
+    if (IS_PRODUCTION) return false;
+    return String(razorpay_order_id).startsWith('order_sbx_');
+  }
+  if (!razorpay_signature) {
+    return false;
   }
   const expected = crypto
     .createHmac('sha256', keySecret)
     .update(`${razorpay_order_id}|${razorpay_payment_id}`)
     .digest('hex');
-  return expected === razorpay_signature;
+  return timingSafeHexEqual(expected, String(razorpay_signature));
 }
 
 module.exports = {
@@ -371,5 +426,9 @@ module.exports = {
   fetchBrokerHoldings,
   placeBrokerOrder,
   createRazorpayOrder,
-  verifyRazorpaySignature
+  verifyRazorpaySignature,
+  recordRazorpayOrder,
+  getRazorpayOrder,
+  markRazorpayOrderPaid,
+  isRazorpayPaymentUsed
 };
