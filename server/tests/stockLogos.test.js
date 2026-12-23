@@ -25,6 +25,6 @@ test('StockAvatar uses same-origin proxy with automatic monogram fallback', () =
   assert.match(src, /getStockDomain/);
   assert.match(src, /\/logo\//);
   assert.match(src, /onError=/);
-  assert.match(src, /naturalWidth < 16/);
+  assert.match(src, /naturalWidth < 12/);
   assert.match(src, /loading="lazy"/);
 });

@@ -78,7 +78,7 @@ export function StockAvatar({ symbol = 'IN', name = '', size = 'md' }) {
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           onLoad={(e) => {
-            if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalWidth < 16) {
+            if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalWidth < 12) {
               setImgFailed(true);
             }
           }}

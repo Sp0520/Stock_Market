@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finnexa-shell-v1';
+const CACHE_NAME = 'finnexa-shell-v2';
 const APP_SHELL = ['./', './index.html', './favicon.svg', './manifest.json'];
 
 self.addEventListener('install', (event) => {

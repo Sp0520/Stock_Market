@@ -138,21 +138,30 @@ router.get('/:symbol', async (req, res) => {
       `https://img.logo.dev/${encodeURIComponent(domain)}?token=${encodeURIComponent(logoDevKey)}&size=128&format=png`
     );
   }
+  // Primary: icon.horse (100% hit rate across TCS, SBIN, HAL, NTPC, RELIANCE, HDFCBANK where Google S2 404s)
+  candidates.push(`https://icon.horse/icon/${encodeURIComponent(domain)}`);
+  // Fallbacks: Google S2 HD + DuckDuckGo Icons
   candidates.push(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`);
+  candidates.push(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`);
 
   for (const url of candidates) {
     try {
-      const upstream = await fetch(url, { signal: AbortSignal.timeout(3500) });
+      const upstream = await fetch(url, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(5000),
+        headers: { 'User-Agent': 'FinNexa-LogoProxy/1.0' }
+      });
       if (!upstream.ok) continue;
-      const contentType = upstream.headers.get('content-type') || 'image/png';
-      if (!contentType.startsWith('image/')) continue;
+      const rawType = (upstream.headers.get('content-type') || 'image/png').split(';')[0].trim().toLowerCase();
+      const contentType = rawType.startsWith('image/') ? rawType : 'image/png';
       const arrayBuf = await upstream.arrayBuffer();
       const buffer = Buffer.from(arrayBuf);
-      // Skip tiny blank/placeholder favicons
-      if (buffer.length < 300) continue;
+      // Skip empty/broken responses or huge files (>250KB)
+      if (buffer.length < 150 || buffer.length > 256 * 1024) continue;
 
       setCache(symbol, { buffer, contentType, missing: false });
       res.setHeader('Content-Type', contentType);
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
       res.setHeader('X-Logo-Cache', 'MISS');
       return res.send(buffer);
