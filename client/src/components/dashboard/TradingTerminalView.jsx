@@ -16,6 +16,7 @@ import {
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { createTriggerOrderApi } from '../../services/phase2Api.js';
+import { StockAvatar } from '../common/StockAvatar.jsx';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
@@ -347,6 +348,18 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       setSelectedSymbol(propSelectedSymbol);
     }
   }, [propSelectedSymbol]);
+
+  // Quick B / S keyboard shortcuts to switch Buy / Sell side (ignored while typing)
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'select'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.toLowerCase() === 'b') setOrderType('BUY');
+      if (e.key.toLowerCase() === 's') setOrderType('SELL');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -902,9 +915,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               {/* Real-time Price Card & Title */}
               <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-4 bg-slate-950/20">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white font-black text-sm shadow-md shadow-cyan-500/15">
-                    {(stockDetails.displaySymbol || selectedSymbol).substring(0, 2)}
-                  </div>
+                  <StockAvatar symbol={stockDetails.displaySymbol || selectedSymbol} size="lg" />
                   <div>
                     <h2 className="text-base font-extrabold text-white leading-none">{stockDetails.name}</h2>
                     <span className="text-[9.5px] text-slate-400 font-mono font-bold uppercase tracking-wider block mt-1.5">
@@ -1227,7 +1238,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               ) : (
               <>
               {/* Order Form Card */}
-              <div className={`glass-card p-5 space-y-4 flex flex-col justify-between bg-slate-950/20 rounded-3xl ${mobileTab === 'TICKET' ? 'block' : 'hidden xl:block'}`}>
+              <div className={`glass-card p-5 space-y-4 flex flex-col justify-between bg-slate-950/20 rounded-3xl xl:sticky xl:top-20 ${mobileTab === 'TICKET' ? 'block' : 'hidden xl:block'}`}>
                 <div>
                   <div className="flex items-center justify-between border-b border-white/5 pb-2">
                     <div className="flex items-center gap-2">
@@ -1280,9 +1291,12 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       </select>
                     </div>
 
-                    {/* Quantity */}
+                    {/* Quantity + Quick Allocation % Buttons */}
                     <div className="space-y-1.5">
-                      <label className="text-slate-400 font-bold uppercase text-[9.5px]">Quantity (Shares)</label>
+                      <div className="flex items-center justify-between">
+                        <label className="text-slate-400 font-bold uppercase text-[9.5px]">Quantity (Shares)</label>
+                        <span className="text-[9px] font-mono text-slate-500">Keys: B / S</span>
+                      </div>
                       <input
                         type="number"
                         min="1"
@@ -1291,6 +1305,29 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
                         className="w-full glass-input text-white font-mono"
                       />
+                      <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                        {[
+                          { label: '25%', pct: 0.25 },
+                          { label: '50%', pct: 0.5 },
+                          { label: '75%', pct: 0.75 },
+                          { label: 'MAX', pct: 0.99 }
+                        ].map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => {
+                              const price = Number(liveLtp || stockDetails?.price || 0);
+                              if (price > 0 && walletBalance > 0) {
+                                const affordable = Math.max(1, Math.floor((walletBalance * opt.pct) / price));
+                                setQuantity(affordable);
+                              }
+                            }}
+                            className="py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[9.5px] font-mono font-bold text-slate-300 hover:text-cyan-300 transition-colors"
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {/* Price Input (if LIMIT or SL) */}

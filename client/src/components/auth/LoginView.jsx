@@ -227,6 +227,11 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
             <p className="text-sm text-slate-400 leading-relaxed max-w-lg">
               Access live NSE &amp; BSE market feeds, option chain analytics, ASBA IPO applications, and real-time portfolio valuation with statutory brokerage breakdowns.
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-[10px] font-mono text-slate-300">
+              <span className="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">🔒 AES-256 Encrypted</span>
+              <span className="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">📈 7,900+ NSE / BSE</span>
+              <span className="px-2.5 py-1 rounded-full bg-slate-900/80 border border-slate-700/80">⚡ Live SSE Stream</span>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

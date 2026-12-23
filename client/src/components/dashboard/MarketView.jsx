@@ -5,6 +5,8 @@ import { formatINR } from '../../utils/formatters.js';
 import { Search, Eye, EyeOff, Activity, SlidersHorizontal, ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
+import { EmptyState } from '../common/EmptyState.jsx';
 
 const ALPHABET_FILTERS = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity', 'BSE Listed Equity'];
@@ -331,13 +333,15 @@ export const MarketView = ({ onSelectStock }) => {
 
       {/* Stocks Grid */}
       {loading ? (
-        <div className="flex justify-center py-20">
-          <div className="w-10 h-10 border-4 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin"></div>
-        </div>
+        <SkeletonLoader variant="cards" count={6} />
       ) : stocks.length === 0 ? (
-        <div className="glass-card p-12 text-center text-slate-500 text-xs">
-          No equities found matching the active search and filter options. Try resetting parameters.
-        </div>
+        <EmptyState
+          icon={Search}
+          title="No matching stocks found"
+          description="Try clearing your search query or switching to the All Stocks screener preset."
+          actionLabel="Reset Filters"
+          onAction={() => applyScreenerPreset(SCREENER_PRESETS[0])}
+        />
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">

@@ -10,6 +10,9 @@ import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
+import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
+import { StockAvatar } from '../common/StockAvatar.jsx';
+import { Printer } from 'lucide-react';
 
 export const PortfolioView = ({ onSelectStock }) => {
   const toast = useToast();
@@ -97,14 +100,7 @@ export const PortfolioView = ({ onSelectStock }) => {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center p-20 space-y-4">
-        <div className="w-10 h-10 border-4 border-white/10 border-t-cyan-400 rounded-full animate-spin"></div>
-        <p className="text-slate-400 text-xs font-semibold font-mono tracking-wider">
-          Aggregating Stocks, Mutual Funds, SIPs & IPOs...
-        </p>
-      </div>
-    );
+    return <SkeletonLoader variant="dashboard" />;
   }
 
   if (error || !portfolio) {
@@ -323,12 +319,15 @@ export const PortfolioView = ({ onSelectStock }) => {
                         return (
                           <tr key={s.symbol} className="hover:bg-white/5 transition-colors">
                             <td className="p-3.5 font-bold font-sans text-white">
-                              <span 
-                                onClick={() => onSelectStock && onSelectStock(s.symbol)}
-                                className="cursor-pointer hover:underline text-cyan-300"
-                              >
-                                {s.symbol}
-                              </span>
+                              <div className="flex items-center gap-2.5">
+                                <StockAvatar symbol={s.symbol} size="sm" />
+                                <span
+                                  onClick={() => onSelectStock && onSelectStock(s.symbol)}
+                                  className="cursor-pointer hover:underline text-cyan-300"
+                                >
+                                  {s.symbol}
+                                </span>
+                              </div>
                             </td>
                             <td className="p-3.5 text-right text-slate-200">{s.qty}</td>
                             <td className="p-3.5 text-right text-slate-400">₹{Number(s.avgPrice ?? 0).toFixed(2)}</td>
@@ -447,27 +446,36 @@ export const PortfolioView = ({ onSelectStock }) => {
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" /> Capital Gains Estimate (FY Rules)
                 </span>
                 {taxReport?.lots?.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      exportRowsToCsv(
-                        'finnexa-tax-report.csv',
-                        [
-                          { label: 'Symbol', key: 'symbol' },
-                          { label: 'Qty', key: 'qty' },
-                          { label: 'Avg Buy', key: 'avgBuyPrice' },
-                          { label: 'Current Price', key: 'currentPrice' },
-                          { label: 'Unrealized Gain (INR)', key: 'unrealizedGain' },
-                          { label: 'Holding Days', key: 'holdingDays' },
-                          { label: 'Tax Term', key: 'taxTerm' }
-                        ],
-                        taxReport.lots
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30"
-                  >
-                    <Download className="w-3 h-3" /> Export CSV
-                  </button>
+                  <div className="flex items-center gap-2 no-print">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                    >
+                      <Printer className="w-3 h-3" /> Print / PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        exportRowsToCsv(
+                          'finnexa-tax-report.csv',
+                          [
+                            { label: 'Symbol', key: 'symbol' },
+                            { label: 'Qty', key: 'qty' },
+                            { label: 'Avg Buy', key: 'avgBuyPrice' },
+                            { label: 'Current Price', key: 'currentPrice' },
+                            { label: 'Unrealized Gain (INR)', key: 'unrealizedGain' },
+                            { label: 'Holding Days', key: 'holdingDays' },
+                            { label: 'Tax Term', key: 'taxTerm' }
+                          ],
+                          taxReport.lots
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30"
+                    >
+                      <Download className="w-3 h-3" /> Export CSV
+                    </button>
+                  </div>
                 )}
               </div>
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download, ShieldAlert } from 'lucide-react';
+import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download, ShieldAlert, Printer } from 'lucide-react';
+import { EmptyState } from '../common/EmptyState.jsx';
 import { fetchTransactions, fetchPortfolio } from '../../services/api.js';
 import { fetchTriggerOrders, createTriggerOrderApi, cancelTriggerOrderApi } from '../../services/phase2Api.js';
 import { formatINR } from '../../utils/formatters.js';
@@ -326,6 +327,15 @@ export const OrdersView = () => {
 
         <div className="flex items-center gap-2 bg-slate-950/80 p-1 rounded-xl border border-white/5">
           <button
+            type="button"
+            onClick={() => window.print()}
+            className="no-print inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
+            title="Print / Save PDF"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Print
+          </button>
+          <button
             onClick={handleExportCsv}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-all"
             title="Download CSV"
@@ -597,7 +607,11 @@ export const OrdersView = () => {
           </form>
 
           {triggers.length === 0 ? (
-            <p className="text-xs text-slate-400">No trigger orders placed yet.</p>
+            <EmptyState
+              icon={ShieldAlert}
+              title="No trigger orders placed yet"
+              description="Protect positions automatically with server-evaluated Stop-Loss, Target, and GTT conditional orders."
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left font-mono">

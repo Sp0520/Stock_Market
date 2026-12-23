@@ -5,6 +5,10 @@ import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
+import { EmptyState } from '../common/EmptyState.jsx';
+import { StockAvatar } from '../common/StockAvatar.jsx';
+import { Sparkline } from '../common/Sparkline.jsx';
 
 export const WatchlistView = ({ onSelectStock }) => {
   const toast = useToast();
@@ -92,12 +96,7 @@ export const WatchlistView = ({ onSelectStock }) => {
   };
 
   if (loading && watchlist.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center p-20 space-y-4">
-        <div className="w-10 h-10 border-4 border-white/10 border-t-cyan-400 rounded-full animate-spin"></div>
-        <p className="text-slate-400 text-xs font-semibold">Loading your personalized watchlist...</p>
-      </div>
-    );
+    return <SkeletonLoader variant="cards" count={6} />;
   }
 
   if (error) {
@@ -178,13 +177,16 @@ export const WatchlistView = ({ onSelectStock }) => {
                 onClick={() => onSelectStock(stock.symbol)}
               >
                 {/* Header */}
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-base font-extrabold text-white tracking-tight">{stock.symbol}</span>
-                      <span className="badge-exchange text-[9px]">{stock.exchange || 'NSE'}</span>
+                <div className="flex justify-between items-start gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <StockAvatar symbol={stock.symbol} size="md" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-base font-extrabold text-white tracking-tight truncate">{stock.symbol}</span>
+                        <span className="badge-exchange text-[9px] shrink-0">{stock.exchange || 'NSE'}</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-medium truncate block">{stock.name}</span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-medium">{stock.name}</span>
                   </div>
 
                   <button
@@ -209,12 +211,15 @@ export const WatchlistView = ({ onSelectStock }) => {
                     </span>
                   </div>
 
-                  <button
-                    onClick={() => onSelectStock(stock.symbol)}
-                    className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-extrabold rounded-xl text-xs hover:scale-102 hover:shadow-lg hover:shadow-cyan-500/20 transition-all uppercase tracking-wider"
-                  >
-                    Trade
-                  </button>
+                  <div className="flex items-end gap-3">
+                    <Sparkline positive={isUp} seed={stock.symbol?.length || 2} width={68} height={24} />
+                    <button
+                      onClick={() => onSelectStock(stock.symbol)}
+                      className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-extrabold rounded-xl text-xs hover:scale-102 hover:shadow-lg hover:shadow-cyan-500/20 transition-all uppercase tracking-wider"
+                    >
+                      Trade
+                    </button>
+                  </div>
                 </div>
               </Card3D>
             );
@@ -266,7 +271,11 @@ export const WatchlistView = ({ onSelectStock }) => {
         </form>
 
         {alerts.length === 0 ? (
-          <p className="text-xs text-slate-400">No price alerts configured yet.</p>
+          <EmptyState
+            icon={Bell}
+            title="No price alerts configured"
+            description="Create an ABOVE or BELOW target price alert above and get instant toast notifications on live SSE ticks."
+          />
         ) : (
           <div className="divide-y divide-white/5">
             {alerts.map((a) => (
