@@ -65,7 +65,16 @@ const { encryptObject, decryptObject } = require('./utils/crypto');
 const logger = require('./utils/logger');
 const { logAuditEvent, getClientIp } = require('./services/auditService');
 const { ensureExtendedSchema } = require('./services/persistenceService');
-const { persistIpoDb, deleteIpoDb } = require('./services/dataRepo');
+const {
+  persistIpoDb,
+  deleteIpoDb,
+  persistIpoApplicationDb,
+  persistMutualFundHoldingDb,
+  upsertSipPlanDb,
+  persistFnoPositionDb,
+  persistBankAccountDb
+} = require('./services/dataRepo');
+const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const triggersRouter = require('./routes/triggers');
 const createAnalyticsRouter = require('./routes/analytics');
@@ -2703,6 +2712,8 @@ app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
     status: 'COMPLETED'
   });
 
+  // Persist via DB-first dataRepo (best-effort; falls back cleanly if DB is offline)
+  persistIpoApplicationDb(userId, { ...appRecord, amountBlocked: totalAmount }).catch(() => {});
   // Try saving to MySQL if active (skip for isolated admin personal sandbox)
   if (!isAdminUserId(userId)) {
     try {
@@ -2838,6 +2849,10 @@ app.post('/api/mutual-funds/invest', authenticateToken, async (req, res) => {
     });
   }
 
+  // Persist MF holding asynchronously when MySQL is available
+  const latestMfHolding = user.mfHoldings.find((h) => h.fundId === fund.id);
+  if (latestMfHolding) persistMutualFundHoldingDb(userId, latestMfHolding).catch(() => {});
+
   user.transactions.unshift({
     id: `TXN_MF_${Date.now()}`,
     payment_id: `pay_MF_${Math.floor(100000 + Math.random() * 900000)}`,
@@ -2962,6 +2977,7 @@ app.post('/api/sip/create', authenticateToken, async (req, res) => {
   };
 
   user.sipPlans.unshift(newPlan);
+  upsertSipPlanDb(userId, newPlan).catch(() => {});
 
   res.json({
     success: true,
@@ -2979,6 +2995,7 @@ app.put('/api/sip/:id/status', authenticateToken, (req, res) => {
   if (!plan) return res.status(404).json({ success: false, message: "SIP plan not found" });
 
   plan.status = status;
+  upsertSipPlanDb(req.user.id, plan).catch(() => {});
   res.json({ success: true, message: `SIP has been ${status.toLowerCase()} successfully`, plan });
 });
 
@@ -2991,6 +3008,7 @@ app.put('/api/sip/:id/modify', authenticateToken, (req, res) => {
 
   if (installmentAmount) plan.installmentAmount = parseFloat(installmentAmount);
   if (sipDay) plan.sipDay = parseInt(sipDay, 10);
+  upsertSipPlanDb(req.user.id, plan).catch(() => {});
 
   res.json({ success: true, message: "SIP modified successfully", plan });
 });
@@ -3702,6 +3720,18 @@ app.post('/api/fno/order', authenticateToken, async (req, res) => {
       status: 'EXECUTED'
     };
     user.fnoOrders.unshift(orderRecord);
+  persistFnoPositionDb(userId, {
+    symbol: orderRecord.underlying || orderRecord.symbol || contractLabel,
+    instrumentType: orderRecord.optionType === 'FUT' ? 'FUT' : (orderRecord.optionType || 'CE'),
+    strike: numStrike,
+    expiry,
+    side,
+    lots: numLots,
+    lotSize: numLotSize,
+    avgPrice: execPrice,
+    marginBlocked: charges.estimatedTotal,
+    status: 'OPEN'
+  }).catch(() => {});
     user.transactions.unshift({
       id: `TXN_FNO_${Date.now()}`,
       payment_id: orderRecord.id,
@@ -3774,6 +3804,18 @@ app.post('/api/fno/order', authenticateToken, async (req, res) => {
     status: 'EXECUTED'
   };
   user.fnoOrders.unshift(orderRecord);
+  persistFnoPositionDb(userId, {
+    symbol: orderRecord.underlying || orderRecord.symbol || contractLabel,
+    instrumentType: orderRecord.optionType === 'FUT' ? 'FUT' : (orderRecord.optionType || 'CE'),
+    strike: numStrike,
+    expiry,
+    side,
+    lots: numLots,
+    lotSize: numLotSize,
+    avgPrice: execPrice,
+    marginBlocked: charges.estimatedTotal,
+    status: 'OPEN'
+  }).catch(() => {});
   user.transactions.unshift({
     id: `TXN_FNO_${Date.now()}`,
     payment_id: orderRecord.id,
@@ -3837,6 +3879,7 @@ app.post('/api/bank/accounts', authenticateToken, (req, res) => {
     verified: true
   };
   user.bankAccounts.unshift(newBank);
+  persistBankAccountDb(userId, newBank).catch(() => {});
 
   res.json({
     success: true,
@@ -4135,6 +4178,11 @@ app.post('/api/broker/order', authenticateToken, orderRateLimiter, async (req, r
 // === SERVE STATIC REACT FRONTEND FOR RENDER DEPLOYMENT ===
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
+
+// Broker WebSocket feed adapter status (DHAN / UPSTOX / ZERODHA)
+app.get('/api/broker/feed/status', (req, res) => {
+  res.json({ success: true, ...getBrokerFeedStatus() });
+});
 
 // Modular Phase 2 Routers: Trigger/GTT/SL Orders, Tax Report & Admin Audit Logs
 app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);

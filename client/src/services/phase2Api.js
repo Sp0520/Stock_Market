@@ -1,20 +1,4 @@
-import { getApiBaseUrl } from './api.js';
-
-const getHeaders = () => {
-  const token = localStorage.getItem('authToken');
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
-  };
-};
-
-const handleJson = async (res) => {
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.success === false) {
-    throw new Error(json.message || `Request failed (${res.status})`);
-  }
-  return json;
-};
+import { getApiBaseUrl, getAuthHeaders as getHeaders, handleApiResponse as handleJson } from './api/core.js';
 
 const GUEST_TRIGGERS_KEY = 'finnexa_guest_triggers';
 
