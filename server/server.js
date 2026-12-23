@@ -77,6 +77,7 @@ const {
 const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const triggersRouter = require('./routes/triggers');
+const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const createAnnouncementsRouter = require('./routes/announcements');
 
@@ -4183,6 +4184,9 @@ app.use(express.static(clientDistPath));
 app.get('/api/broker/feed/status', (req, res) => {
   res.json({ success: true, ...getBrokerFeedStatus() });
 });
+
+// Same-origin cached stock logo proxy (SSRF-safe allowlist, bypasses browser ad-blockers)
+app.use('/api/logo', logosRouter);
 
 // Modular Phase 2 Routers: Trigger/GTT/SL Orders, Tax Report & Admin Audit Logs
 app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);

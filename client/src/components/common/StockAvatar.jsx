@@ -1,5 +1,21 @@
 import { useState, useEffect } from 'react';
-import { getStockLogoUrl } from '../../data/stockLogos.js';
+import { getStockDomain } from '../../data/stockLogos.js';
+import { getApiBaseUrl } from '../../services/api/core.js';
+
+const resolveLogoSrc = (cleanSymbol) => {
+  const domain = getStockDomain(cleanSymbol);
+  if (!domain) return null;
+
+  const logoDevKey =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_LOGO_DEV_KEY
+      ? String(import.meta.env.VITE_LOGO_DEV_KEY).trim()
+      : '';
+  if (logoDevKey) {
+    return `https://img.logo.dev/${domain}?token=${encodeURIComponent(logoDevKey)}&size=128&format=png`;
+  }
+  // Same-origin cached proxy (bypasses ad-blockers & caches for 24h)
+  return `${getApiBaseUrl()}/logo/${encodeURIComponent(cleanSymbol)}`;
+};
 
 const PALETTES = [
   'from-blue-600 to-cyan-500',
@@ -32,7 +48,7 @@ export function StockAvatar({ symbol = 'IN', name = '', size = 'md' }) {
     .trim();
   const initials = clean.slice(0, 2) || 'IN';
   const gradient = PALETTES[hashSymbol(clean)];
-  const logoUrl = getStockLogoUrl(clean);
+  const logoUrl = resolveLogoSrc(clean);
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {

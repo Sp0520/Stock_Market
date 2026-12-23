@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { formatINR } from '../../utils/formatters.js';
 import { NotificationCenter } from './NotificationCenter.jsx';
+import { StockAvatar } from '../common/StockAvatar.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { searchStocks, fetchMarketIndices } from '../../services/api.js';
 
@@ -218,14 +219,17 @@ export const FinanceHubNavbar = ({
               onClick={() => handleSelectSearchItem(item)}
               className="flex items-center justify-between p-2.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors"
             >
-              <div className="min-w-0 pr-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-white text-xs">{cleanDisp}</span>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
-                    {item.exchange}
-                  </span>
+              <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                <StockAvatar symbol={cleanDisp} name={item.name} size="sm" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-white text-xs">{cleanDisp}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-white/5 text-slate-300 border border-white/10">
+                      {item.exchange}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate max-w-[180px]">{item.name}</p>
                 </div>
-                <p className="text-[11px] text-slate-400 truncate max-w-[200px]">{item.name}</p>
               </div>
               <div className="text-right font-mono shrink-0">
                 {hasPrice ? (
