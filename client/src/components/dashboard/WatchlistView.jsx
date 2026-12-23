@@ -205,7 +205,7 @@ export const WatchlistView = ({ onSelectStock }) => {
                     </div>
                     <span className={`text-[10px] font-bold flex items-center gap-0.5 mt-0.5 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {isUp ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                      <span>{isUp ? '+' : ''}{stock.change.toFixed(2)} ({isUp ? '+' : ''}{stock.changePercent.toFixed(2)}%)</span>
+                      <span>{isUp ? '+' : ''}{Number(stock.change ?? 0).toFixed(2)} ({isUp ? '+' : ''}{Number(stock.changePercent ?? 0).toFixed(2)}%)</span>
                     </span>
                   </div>
 

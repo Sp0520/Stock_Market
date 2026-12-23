@@ -238,7 +238,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                 <span className="text-base font-bold font-mono text-white">{formatINR(idx.price)}</span>
                 <span className={`text-[11px] font-mono ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {isPos ? '+' : ''}
-                  {idx.change.toFixed(2)}
+                  {Number(idx.change ?? 0).toFixed(2)}
                 </span>
               </div>
             </div>
@@ -306,7 +306,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                 <div className="text-right font-mono shrink-0">
                   <div className="text-xs font-semibold text-slate-100">{formatINR(s.price)}</div>
                   <div className="text-[11px] text-emerald-400 font-medium">
-                    +{s.changePercent.toFixed(2)}%
+                    +{Number(s.changePercent ?? 0).toFixed(2)}%
                   </div>
                 </div>
               </div>
@@ -344,7 +344,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                 <div className="text-right font-mono shrink-0">
                   <div className="text-xs font-semibold text-slate-100">{formatINR(s.price)}</div>
                   <div className="text-[11px] text-rose-400 font-medium">
-                    {s.changePercent.toFixed(2)}%
+                    {Number(s.changePercent ?? 0).toFixed(2)}%
                   </div>
                 </div>
               </div>

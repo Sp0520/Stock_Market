@@ -174,7 +174,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           <div className="flex items-center justify-between text-[11px] border-t border-white/10 pt-2 mt-3 font-mono">
             <span className="text-slate-400">Total Return:</span>
             <span className={`font-bold ${isOverallProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {isOverallProfit ? '+' : ''}{profile.overallProfitPercent.toFixed(2)}%
+              {isOverallProfit ? '+' : ''}{Number(profile?.overallProfitPercent ?? 0).toFixed(2)}%
             </span>
           </div>
         </div>
@@ -226,7 +226,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           {allocation.map((item, idx) => (
             <div
               key={idx}
-              title={`${item.label}: ${item.percent.toFixed(1)}%`}
+              title={`${item.label}: ${Number(item.percent ?? 0).toFixed(1)}%`}
               style={{ width: `${item.percent}%`, backgroundColor: item.color }}
               className="h-full transition-all"
             ></div>
@@ -237,7 +237,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           {allocation.map((item, idx) => (
             <div key={idx} className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }}></span>
-              <span>{item.label}: <strong className="text-slate-200">{item.percent.toFixed(1)}%</strong></span>
+              <span>{item.label}: <strong className="text-slate-200">{Number(item.percent ?? 0).toFixed(1)}%</strong></span>
             </div>
           ))}
         </div>
@@ -309,12 +309,14 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                     <tbody className="divide-y divide-white/5 font-mono">
                       {stockMetrics.holdings.map((raw) => {
                         const live = getLiveQuote(raw.symbol);
-                        const livePrice = live ? live.price : raw.currentPrice;
-                        const currentValue = live ? raw.qty * livePrice : raw.currentValue;
-                        const invested = raw.qty * raw.avgPrice;
-                        const pnl = live ? currentValue - invested : raw.pnl;
-                        const pnlPercent = invested > 0 ? (pnl / invested) * 100 : raw.pnlPercent;
-                        const s = { ...raw, currentPrice: livePrice, currentValue, pnl, pnlPercent };
+                        const qty = Number(raw.qty ?? 0) || 0;
+                        const avgPrice = Number(raw.avgPrice ?? raw.purchase_price ?? 0) || 0;
+                        const livePrice = Number(live?.price ?? raw.currentPrice ?? avgPrice) || 0;
+                        const currentValue = Number(live ? qty * livePrice : (raw.currentValue ?? qty * livePrice)) || 0;
+                        const invested = qty * avgPrice;
+                        const pnl = Number(live ? currentValue - invested : (raw.pnl ?? currentValue - invested)) || 0;
+                        const pnlPercent = invested > 0 ? (pnl / invested) * 100 : Number(raw.pnlPercent ?? 0) || 0;
+                        const s = { ...raw, qty, avgPrice, currentPrice: livePrice, currentValue, pnl, pnlPercent };
                         const isUp = s.pnl >= 0;
                         return (
                           <tr key={s.symbol} className="hover:bg-white/5 transition-colors">
@@ -327,11 +329,11 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                               </span>
                             </td>
                             <td className="p-3.5 text-right text-slate-200">{s.qty}</td>
-                            <td className="p-3.5 text-right text-slate-400">₹{s.avgPrice.toFixed(2)}</td>
-                            <td className="p-3.5 text-right text-white font-bold">₹{s.currentPrice.toFixed(2)}</td>
+                            <td className="p-3.5 text-right text-slate-400">₹{Number(s.avgPrice ?? 0).toFixed(2)}</td>
+                            <td className="p-3.5 text-right text-white font-bold">₹{Number(s.currentPrice ?? 0).toFixed(2)}</td>
                             <td className="p-3.5 text-right text-slate-200 font-bold">{formatINR(s.currentValue)}</td>
                             <td className={`p-3.5 text-right font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {isUp ? '+' : ''}{formatINR(s.pnl)} ({s.pnlPercent.toFixed(2)}%)
+                              {isUp ? '+' : ''}{formatINR(s.pnl)} ({Number(s.pnlPercent ?? 0).toFixed(2)}%)
                             </td>
                             <td className="p-3.5 text-center">
                               <button
@@ -533,7 +535,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                             <td className="p-3.5 text-right text-slate-300">{formatINR(m.investedAmount)}</td>
                             <td className="p-3.5 text-right text-emerald-400 font-bold">{formatINR(m.currentValue)}</td>
                             <td className={`p-3.5 text-right font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {isUp ? '+' : ''}{formatINR(m.pnl)} ({m.pnlPercent.toFixed(2)}%)
+                              {isUp ? '+' : ''}{formatINR(m.pnl)} ({Number(m.pnlPercent ?? 0).toFixed(2)}%)
                             </td>
                           </tr>
                         );

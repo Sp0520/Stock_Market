@@ -168,14 +168,14 @@ export const MarketView = ({ onSelectStock }) => {
                   <span className={`text-[10px] font-bold py-0.5 px-1.5 rounded ${
                     isPos ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
                   }`}>
-                    {isPos ? '+' : ''}{idx.changePercent.toFixed(2)}%
+                    {isPos ? '+' : ''}{Number(idx.changePercent ?? 0).toFixed(2)}%
                   </span>
                 </div>
                 
                 <div className="mt-3 font-mono">
                   <div className="text-sm font-black text-white">{formatINR(idx.price)}</div>
                   <div className={`text-[9px] font-semibold flex items-center gap-0.5 ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {isPos ? '▲' : '▼'} {isPos ? '+' : ''}{idx.change.toFixed(2)}
+                    {isPos ? '▲' : '▼'} {isPos ? '+' : ''}{Number(idx.change ?? 0).toFixed(2)}
                   </div>
                 </div>
               </Card3D>
