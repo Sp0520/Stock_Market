@@ -17,8 +17,10 @@ import {
 } from 'lucide-react';
 import { loginUser, signupUser, sendAuthOtp } from '../../services/api.js';
 import { validateLoginInput, validateSignupInput, normalizeIndianMobile } from '../../utils/authValidation.js';
+import { useToast } from '../common/ToastProvider.jsx';
 
 export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
+  const toast = useToast();
   const [isLoginView, setIsLoginView] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -372,7 +374,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                         <label className="text-slate-300 font-medium">Password</label>
                         <button
                           type="button"
-                          onClick={() => alert('Password recovery is simulated in sandbox mode. Please register a new account if needed.')}
+                          onClick={() => toast.info('Password recovery is simulated in sandbox mode. Please register a new account if needed.')}
                           className="text-[11px] text-blue-400 hover:underline font-medium"
                         >
                           Forgot password?

@@ -24,8 +24,10 @@ import {
   fetchLiveNews,
 } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) => {
+  const { indices: liveIndices, stocksMap: liveStocksMap, connected: streamConnected } = useMarketData();
   const [loading, setLoading] = useState(true);
   const [indices, setIndices] = useState([]);
   const [stocks, setStocks] = useState([]);
@@ -72,9 +74,18 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
     loadHomeData();
   }, []);
 
-  const sortedStocks = [...stocks].sort((a, b) => b.changePercent - a.changePercent);
+  // Merge live SSE ticks into displayed indices & stocks without extra polling
+  const effectiveIndices =
+    Array.isArray(liveIndices) && liveIndices.length > 0 ? liveIndices : indices;
+  const effectiveStocks = stocks.map((s) => {
+    const key = String(s.symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '');
+    const live = liveStocksMap[key];
+    return live ? { ...s, price: live.price, change: live.change, changePercent: live.changePercent } : s;
+  });
+
+  const sortedStocks = [...effectiveStocks].sort((a, b) => b.changePercent - a.changePercent);
   const topGainers = sortedStocks.slice(0, 5);
-  const topLosers = [...stocks].sort((a, b) => a.changePercent - b.changePercent).slice(0, 5);
+  const topLosers = [...effectiveStocks].sort((a, b) => a.changePercent - b.changePercent).slice(0, 5);
 
   const openIpos = ipos.filter((i) => i.status === 'OPEN' || i.status === 'CURRENT');
   const upcomingIpos = ipos.filter((i) => i.status === 'UPCOMING');
@@ -114,8 +125,8 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
           <div>
             <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 mb-1">
               <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                NSE &amp; BSE CONNECTED
+                <span className={`w-1.5 h-1.5 rounded-full ${streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                {streamConnected ? 'NSE & BSE LIVE STREAM' : 'NSE & BSE CONNECTED'}
               </span>
               <span>&bull;</span>
               <span>INR (₹)</span>
@@ -197,7 +208,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
 
       {/* 2. BENCHMARK INDICES */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {indices.map((idx) => {
+        {effectiveIndices.map((idx) => {
           const isPos = idx.change >= 0;
           return (
             <div

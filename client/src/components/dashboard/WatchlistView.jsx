@@ -3,8 +3,12 @@ import { Trash2, TrendingUp, TrendingDown, Eye, Plus, Search } from 'lucide-reac
 import { fetchWatchlist, addToWatchlist, removeFromWatchlist, fetchStocksList } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 export const WatchlistView = ({ onSelectStock }) => {
+  const toast = useToast();
+  const { getLiveQuote } = useMarketData();
   const [watchlist, setWatchlist] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -60,7 +64,7 @@ export const WatchlistView = ({ onSelectStock }) => {
       setSearchResults([]);
       await loadWatchlist();
     } catch (err) {
-      alert(err.message || 'Failed to add to watchlist');
+      toast.error(err.message || 'Failed to add to watchlist');
     }
   };
 
@@ -69,7 +73,7 @@ export const WatchlistView = ({ onSelectStock }) => {
       await removeFromWatchlist(symbol);
       await loadWatchlist();
     } catch (err) {
-      alert(err.message || 'Failed to remove from watchlist');
+      toast.error(err.message || 'Failed to remove from watchlist');
     }
   };
 
@@ -147,7 +151,11 @@ export const WatchlistView = ({ onSelectStock }) => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {watchlist.map((stock) => {
+          {watchlist.map((rawStock) => {
+            const live = getLiveQuote(rawStock.symbol);
+            const stock = live
+              ? { ...rawStock, price: live.price, change: live.change, changePercent: live.changePercent }
+              : rawStock;
             const isUp = stock.change >= 0;
             return (
               <Card3D 

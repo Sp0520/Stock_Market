@@ -4,9 +4,11 @@ import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { ToastProvider, useToast } from './components/common/ToastProvider.jsx';
+import { ConfirmProvider } from './components/common/ConfirmModal.jsx';
+import { CommandPalette } from './components/common/CommandPalette.jsx';
+import { MarketDataProvider, useMarketData } from './context/MarketDataContext.jsx';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
-import { useMarketStream } from './hooks/useMarketStream.js';
 import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
 import { formatINR } from './utils/formatters.js';
 
@@ -64,7 +66,21 @@ function AppShell() {
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [ownerPreviewMode, setOwnerPreviewMode] = useState(false);
 
-  const marketStream = useMarketStream(Boolean(currentUser || isGuestMode));
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+
+  const marketStream = useMarketData();
+
+  // Global Ctrl+K / Cmd+K shortcut for instant stock & page navigation
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Sync URL hash for deep linking, refresh persistence & browser back/forward
   const navigateTo = (tab, ticker = null) => {
@@ -367,21 +383,32 @@ function AppShell() {
         onLogout={handleLogOut}
       />
 
-      {/* Compact live stream & IST market status bar */}
-      {marketStream.marketStatus && (
-        <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-end gap-2 text-[10px] font-mono text-slate-400">
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              marketStream.connected ? (marketStream.marketStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400') : 'bg-slate-500'
-            }`}
-          />
-          <span>{marketStream.marketStatus.label}</span>
-          <span className="text-slate-600">•</span>
-          <span className={marketStream.connected ? 'text-cyan-400' : 'text-slate-500'}>
-            {marketStream.connected ? 'SSE STREAM' : 'FALLBACK'}
-          </span>
-        </div>
-      )}
+      {/* Compact live stream, IST market status & Ctrl+K quick jump bar */}
+      <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-between gap-3 text-[10px] font-mono text-slate-400">
+        <button
+          type="button"
+          onClick={() => setShowCommandPalette(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 transition-colors"
+        >
+          <span>Quick Jump / Search</span>
+          <kbd className="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[9px] text-slate-400">Ctrl+K</kbd>
+        </button>
+
+        {marketStream.marketStatus && (
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                marketStream.connected ? (marketStream.marketStatus.isOpen ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400') : 'bg-slate-500'
+              }`}
+            />
+            <span className="hidden sm:inline">{marketStream.marketStatus.label}</span>
+            <span className="hidden sm:inline text-slate-600">•</span>
+            <span className={marketStream.connected ? 'text-cyan-400' : 'text-slate-500'}>
+              {marketStream.connected ? 'LIVE SSE' : 'FALLBACK'}
+            </span>
+          </div>
+        )}
+      </div>
 
       <main className="flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
         <ErrorBoundary onReset={() => navigateTo('dashboard')}>
@@ -571,6 +598,14 @@ function AppShell() {
         onClose={() => setShowAuthModal(false)}
         onLoginSuccess={handleLoginSuccess}
       />
+
+      <CommandPalette
+        isOpen={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        onNavigate={(tab) => navigateTo(tab)}
+        onSelectStock={handleSelectStock}
+        isAdmin={isAdmin}
+      />
     </div>
   );
 }
@@ -578,7 +613,11 @@ function AppShell() {
 export function App() {
   return (
     <ToastProvider>
-      <AppShell />
+      <ConfirmProvider>
+        <MarketDataProvider>
+          <AppShell />
+        </MarketDataProvider>
+      </ConfirmProvider>
     </ToastProvider>
   );
 }

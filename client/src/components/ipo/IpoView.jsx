@@ -5,8 +5,10 @@ import {
 } from 'lucide-react';
 import { fetchIpos, applyIpo, fetchMyIpoApplications, checkIpoAllotment } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
 
 export const IpoView = () => {
+  const toast = useToast();
   const [ipos, setIpos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, OPEN, UPCOMING, CLOSED, LISTED, MY_APPLICATIONS
@@ -62,7 +64,7 @@ export const IpoView = () => {
   const handleApplySubmit = async (e) => {
     e.preventDefault();
     if (!upiId || !upiId.includes('@')) {
-      alert("Please enter a valid UPI ID (e.g. rahul@okaxis) to simulate the ASBA payment mandate.");
+      toast.warning("Please enter a valid UPI ID (e.g. rahul@okaxis) to simulate the ASBA payment mandate.");
       return;
     }
 
@@ -77,7 +79,7 @@ export const IpoView = () => {
       setApplySuccess(res);
       await loadIpos();
     } catch (err) {
-      alert(err.message || "Failed to submit IPO application");
+      toast.error(err.message || "Failed to submit IPO application");
     } finally {
       setSubmitting(false);
     }
@@ -86,7 +88,7 @@ export const IpoView = () => {
   const handleAllotmentCheck = async (e) => {
     e.preventDefault();
     if (!allotmentPan || allotmentPan.length < 10) {
-      alert("Please enter a valid 10-character PAN card number");
+      toast.warning("Please enter a valid 10-character PAN card number");
       return;
     }
     try {
@@ -94,7 +96,7 @@ export const IpoView = () => {
       const res = await checkIpoAllotment(allotmentPan.toUpperCase(), selectedIpo ? selectedIpo.id : ipos[0]?.id);
       setAllotmentResult(res);
     } catch (err) {
-      alert("Allotment verification failed: " + err.message);
+      toast.error("Allotment verification failed: " + err.message);
     } finally {
       setCheckingAllotment(false);
     }

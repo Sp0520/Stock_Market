@@ -35,8 +35,7 @@ jobs:
 
       - name: Lint frontend
         working-directory: client
-        continue-on-error: true
-        run: npm run lint
+        run: npm run lint -- --quiet
 
       - name: Build React production bundle
         working-directory: client

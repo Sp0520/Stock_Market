@@ -15,6 +15,9 @@ import {
   placeLiveBrokerOrder
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useConfirm } from '../common/ConfirmModal.jsx';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 // Custom canvas-based candlestick chart component for maximum performance
 const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, setHoveredCandle }) => {
@@ -280,6 +283,9 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
 };
 
 export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const { getLiveQuote } = useMarketData();
   const [stocks, setStocks] = useState([]);
   const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
@@ -510,11 +516,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       if (isWatchlisted) {
         wl = wl.filter(w => w !== selectedSymbol);
         setIsWatchlisted(false);
-        alert(`Removed ${selectedSymbol} from Sandbox Watchlist`);
+        toast.info(`Removed ${selectedSymbol} from Sandbox Watchlist`);
       } else {
         wl.push(selectedSymbol);
         setIsWatchlisted(true);
-        alert(`Added ${selectedSymbol} to Sandbox Watchlist`);
+        toast.success(`Added ${selectedSymbol} to Sandbox Watchlist`);
       }
       localStorage.setItem('guestWatchlist', JSON.stringify(wl));
       return;
@@ -529,7 +535,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
         setIsWatchlisted(true);
       }
     } catch (err) {
-      alert(err.message || "Failed to edit watchlist");
+      toast.error(err.message || "Failed to edit watchlist");
     }
   };
 
@@ -537,18 +543,18 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const handleOrderSubmit = async (e) => {
     e.preventDefault();
     if (!stockDetails) {
-      alert("Stock price is still loading. Please try again in a moment.");
+      toast.warning("Stock price is still loading. Please try again in a moment.");
       return;
     }
 
     const execPrice = orderCategory === 'MARKET' ? stockDetails.price : parseFloat(limitPrice);
     if (isNaN(execPrice) || execPrice <= 0) {
-      alert("Please enter a valid price.");
+      toast.warning("Please enter a valid price.");
       return;
     }
 
     if (quantity <= 0) {
-      alert("Quantity must be at least 1.");
+      toast.warning("Quantity must be at least 1.");
       return;
     }
 
@@ -560,7 +566,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
 
       if (orderType === 'BUY') {
         if (guestData.profile.availableBalance < totalCost + charges) {
-          alert(`Insufficient paper wallet balance (Available: ${formatINR(guestData.profile.availableBalance)}). Add virtual funds in Wallet & Broker!`);
+          toast.error(`Insufficient paper wallet balance (Available: ${formatINR(guestData.profile.availableBalance)}). Add virtual funds in Wallet & Broker!`);
           return false;
         }
         guestData.profile.availableBalance = parseFloat((guestData.profile.availableBalance - (totalCost + charges)).toFixed(2));
@@ -595,7 +601,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
           (h) => h.symbol === selectedSymbol || h.symbol?.replace(/\.NS$|\.BO$/i, '') === bareSym
         );
         if (holdingIndex < 0 || guestData.holdings[holdingIndex].qty < quantity) {
-          alert(`Insufficient shares of ${selectedSymbol} in your Paper Portfolio to sell!`);
+          toast.error(`Insufficient shares of ${selectedSymbol} in your Paper Portfolio to sell!`);
           return false;
         }
         const h = guestData.holdings[holdingIndex];
@@ -634,7 +640,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
 
       localStorage.setItem('guestPortfolio', JSON.stringify(guestData));
       setWalletBalance(guestData.profile.availableBalance);
-      alert(`${bannerPrefix}: ${orderType} ${quantity} shares of ${selectedSymbol} at ₹${execPrice.toFixed(2)}`);
+      toast.success(`${bannerPrefix}: ${orderType} ${quantity} shares of ${selectedSymbol} at ₹${execPrice.toFixed(2)}`);
       if (onOrderExecuted) onOrderExecuted({ updatedBalance: guestData.profile.availableBalance });
       return true;
     };
@@ -650,9 +656,12 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     }
 
     if (brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected) {
-      const ok = window.confirm(
-        `LIVE REAL-MONEY ORDER via ${brokerStatus.broker?.brokerName}:\n${orderType} ${quantity} ${selectedSymbol} (${orderCategory}) @ ₹${execPrice}\n\nProceed with REAL broker execution?`
-      );
+      const ok = await confirm({
+        title: `Confirm LIVE Order (${brokerStatus.broker?.brokerName})`,
+        message: `${orderType} ${quantity} ${selectedSymbol} (${orderCategory}) @ ₹${execPrice}\n\nProceed with REAL broker execution?`,
+        confirmLabel: 'Place LIVE Order',
+        variant: 'danger'
+      });
       if (!ok) return;
 
       try {
@@ -666,10 +675,10 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
           price: execPrice,
           confirmLive: true
         });
-        alert(res.message);
+        toast.success(res.message);
         if (onOrderExecuted) onOrderExecuted(res);
       } catch (err) {
-        alert(err.message || "Live broker order failed");
+        toast.error(err.message || "Live broker order failed");
       } finally {
         setOrderLoading(false);
       }
@@ -683,7 +692,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
         executeLocalGuestOrder('Paper Order Executed (Offline)');
         return;
       }
-      alert(res.message);
+      toast.success(res.message);
       if (typeof res.updatedBalance === 'number') {
         setWalletBalance(res.updatedBalance);
         try {
@@ -698,7 +707,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       if (onOrderExecuted) onOrderExecuted(res);
       await loadStockData(selectedSymbol);
     } catch (err) {
-      alert(err.message || "Order execution failed");
+      toast.error(err.message || "Order execution failed");
     } finally {
       setOrderLoading(false);
     }
@@ -881,7 +890,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
 
                 <div className="flex items-center gap-3 font-mono text-right">
                   <div>
-                    <div className="text-xl font-black text-white">{formatINR(stockDetails.price)}</div>
+                    <div className="text-xl font-black text-white">{formatINR(getLiveQuote(selectedSymbol)?.price ?? stockDetails.price)}</div>
                     <div className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${stockDetails.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {stockDetails.change >= 0 ? '▲' : '▼'}
                       <span>{stockDetails.change >= 0 ? '+' : ''}{stockDetails.change.toFixed(2)} ({stockDetails.change >= 0 ? '+' : ''}{stockDetails.changePercent.toFixed(2)}%)</span>

@@ -19,8 +19,10 @@ import {
 import { Donut3DChart } from './Donut3DChart.jsx';
 import { MarketHeatmap3D } from './MarketHeatmap3D.jsx';
 import { fetchPortfolio, fetchStockDetails, fetchStockChart, placeOrder } from '../../services/api.js';
+import { useToast } from '../common/ToastProvider.jsx';
 
 export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
+  const toast = useToast();
   const [activeSideTab, setActiveSideTab] = useState('Portfolio Overview');
   const [selectedStock, setSelectedStock] = useState(propSelectedSymbol || 'RELIANCE');
   const [timeframe, setTimeframe] = useState('1M');
@@ -132,7 +134,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
 
         if (type === 'BUY') {
           if (guestData.profile.availableBalance < (totalCost + charges)) {
-            alert("Insufficient virtual balance in Sandbox!");
+            toast.error("Insufficient virtual balance in Sandbox!");
             setOrderLoading(false);
             return;
           }
@@ -167,7 +169,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
           // SELL
           const holdingIndex = guestData.holdings.findIndex(h => h.symbol === selectedStock);
           if (holdingIndex < 0 || guestData.holdings[holdingIndex].qty < quickQty) {
-            alert("Insufficient shares to sell in Sandbox!");
+            toast.error("Insufficient shares to sell in Sandbox!");
             setOrderLoading(false);
             return;
           }
@@ -210,7 +212,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
         localStorage.setItem('guestPortfolio', JSON.stringify(guestData));
         setPortfolio(guestData);
         setOrderLoading(false);
-        alert(`Sandbox Order Executed: ${type} ${quickQty} shares of ${selectedStock}`);
+        toast.success(`Sandbox Order Executed: ${type} ${quickQty} shares of ${selectedStock}`);
         if (onOrderExecuted) onOrderExecuted();
       }, 500);
 
@@ -220,11 +222,11 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
     try {
       setOrderLoading(true);
       const res = await placeOrder(selectedStock, type, 'MARKET', quickQty, currentPrice);
-      alert(res.message);
+      toast.success(res.message);
       await loadDashboardData(true);
       if (onOrderExecuted) onOrderExecuted(res);
     } catch (err) {
-      alert(err.message || "Order execution failed");
+      toast.error(err.message || "Order execution failed");
     } finally {
       setOrderLoading(false);
     }
@@ -719,7 +721,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
               <button 
                 onClick={() => {
                   localStorage.removeItem('guestPortfolio');
-                  alert("Sandbox data reset successfully!");
+                  toast.info("Sandbox data reset successfully!");
                   loadDashboardData(false);
                 }}
                 className="py-2.5 px-4 bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs transition-colors"

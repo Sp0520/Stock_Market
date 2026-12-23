@@ -3,11 +3,15 @@ import { Card3D } from '../common/Card3D.jsx';
 import { fetchStocksDirectory, fetchMarketIndices, fetchWatchlist, addToWatchlist, removeFromWatchlist } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Search, Eye, EyeOff, Activity, SlidersHorizontal, ArrowUpRight, ArrowDownRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 const ALPHABET_FILTERS = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 const SECTOR_FILTERS = ['ALL', 'IT', 'Banking', 'Pharma', 'Metals', 'Oil & Gas', 'Automobile', 'FMCG', 'Power', 'NSE Listed Equity', 'BSE Listed Equity'];
 
 export const MarketView = ({ onSelectStock }) => {
+  const toast = useToast();
+  const marketStream = useMarketData();
   const [stocks, setStocks] = useState([]);
   const [indices, setIndices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +120,7 @@ export const MarketView = ({ onSelectStock }) => {
     e.stopPropagation(); // prevent card click triggers
     const token = localStorage.getItem('authToken');
     if (!token) {
-      alert("Please log in to manage your watchlist.");
+      toast.warning("Please log in to manage your watchlist.");
       return;
     }
 
@@ -144,7 +148,7 @@ export const MarketView = ({ onSelectStock }) => {
         </h3>
         
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4 overflow-x-auto pb-1">
-          {indices.slice(0, 10).map((idx) => {
+          {(Array.isArray(marketStream.indices) && marketStream.indices.length > 0 ? marketStream.indices : indices).slice(0, 10).map((idx) => {
             const isPos = idx.change >= 0;
             return (
               <Card3D 

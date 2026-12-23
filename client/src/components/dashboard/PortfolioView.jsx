@@ -5,8 +5,12 @@ import {
 } from 'lucide-react';
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
+  const toast = useToast();
+  const { getLiveQuote } = useMarketData();
   const [portfolio, setPortfolio] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,7 +43,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
     e.preventDefault();
     const amountNum = parseFloat(fundAmount);
     if (isNaN(amountNum) || amountNum <= 0) {
-      alert("Please enter a valid amount greater than 0");
+      toast.warning("Please enter a valid amount greater than 0");
       return;
     }
 
@@ -47,15 +51,15 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
       setFundLoading(true);
       if (fundAction === 'DEPOSIT') {
         const res = await addFunds(amountNum, 'UPI/Netbanking');
-        alert(res.message);
+        toast.success(res.message);
       } else {
         const res = await withdrawFunds(amountNum);
-        alert(res.message);
+        toast.success(res.message);
       }
       setFundAmount('');
       await loadPortfolioData();
     } catch (err) {
-      alert(err.message || 'Fund transaction failed');
+      toast.error(err.message || 'Fund transaction failed');
     } finally {
       setFundLoading(false);
     }
@@ -267,7 +271,14 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 font-mono">
-                      {stockMetrics.holdings.map((s) => {
+                      {stockMetrics.holdings.map((raw) => {
+                        const live = getLiveQuote(raw.symbol);
+                        const livePrice = live ? live.price : raw.currentPrice;
+                        const currentValue = live ? raw.qty * livePrice : raw.currentValue;
+                        const invested = raw.qty * raw.avgPrice;
+                        const pnl = live ? currentValue - invested : raw.pnl;
+                        const pnlPercent = invested > 0 ? (pnl / invested) * 100 : raw.pnlPercent;
+                        const s = { ...raw, currentPrice: livePrice, currentValue, pnl, pnlPercent };
                         const isUp = s.pnl >= 0;
                         return (
                           <tr key={s.symbol} className="hover:bg-white/5 transition-colors">

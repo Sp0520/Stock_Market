@@ -6,8 +6,10 @@ import {
 } from 'lucide-react';
 import { fetchMutualFunds, fetchMutualFundDetails, investMutualFund, createSipPlan } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
 
 export const MutualFundsView = ({ onStartSipWithFund }) => {
+  const toast = useToast();
   const [funds, setFunds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -82,7 +84,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
       setCompareList(compareList.filter(f => f.id !== fund.id));
     } else {
       if (compareList.length >= 3) {
-        alert("You can compare up to 3 mutual funds at once.");
+        toast.warning("You can compare up to 3 mutual funds at once.");
         return;
       }
       setCompareList([...compareList, fund]);
@@ -93,7 +95,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
     e.preventDefault();
     const token = localStorage.getItem('authToken');
     if (!token) {
-      alert("Please log in to make a simulated Mutual Fund investment.");
+      toast.warning("Please log in to make a simulated Mutual Fund investment.");
       return;
     }
     try {
@@ -105,7 +107,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
       setInvestSuccess(res);
       await loadFunds();
     } catch (err) {
-      alert(err.message || "Investment failed");
+      toast.error(err.message || "Investment failed");
     } finally {
       setInvestLoading(false);
     }
@@ -115,7 +117,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
     e.preventDefault();
     const token = localStorage.getItem('authToken');
     if (!token) {
-      alert("Please log in to register a simulated SIP.");
+      toast.warning("Please log in to register a simulated SIP.");
       return;
     }
     try {
@@ -132,7 +134,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
       setSipSuccess(res);
       await loadFunds();
     } catch (err) {
-      alert(err.message || "SIP registration failed");
+      toast.error(err.message || "SIP registration failed");
     } finally {
       setSipLoading(false);
     }

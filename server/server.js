@@ -63,6 +63,10 @@ const {
 } = require('./middleware/security');
 const { encryptObject, decryptObject } = require('./utils/crypto');
 const logger = require('./utils/logger');
+const { logAuditEvent, getClientIp } = require('./services/auditService');
+const { ensureExtendedSchema } = require('./services/persistenceService');
+const triggersRouter = require('./routes/triggers');
+const createAnalyticsRouter = require('./routes/analytics');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -3901,6 +3905,14 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
   }
 
   markRazorpayOrderPaid(razorpay_order_id, razorpay_payment_id);
+  logAuditEvent({
+    userId,
+    action: 'RAZORPAY_CREDIT',
+    entityType: 'RAZORPAY_ORDER',
+    entityId: razorpay_order_id,
+    ipAddress: getClientIp(req),
+    metadata: { paymentId: razorpay_payment_id, amountInr: numAmt, method }
+  }).catch(() => {});
 
   const user = getUserSessionData(userId);
   let finalBalance = parseFloat((user.availableBalance + numAmt).toFixed(2));
@@ -4119,6 +4131,10 @@ app.post('/api/broker/order', authenticateToken, orderRateLimiter, async (req, r
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
 
+// Modular Phase 2 Routers: Trigger/GTT/SL Orders, Tax Report & Admin Audit Logs
+app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);
+app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
+
 // 404 handler for unknown API routes & centralized error handler
 app.use('/api/*', (req, res) => {
   res.status(404).json({ success: false, message: `API route not found: ${req.method} ${req.originalUrl}` });
@@ -4146,6 +4162,8 @@ if (require.main === module) {
       env: NODE_ENV,
       version: APP_VERSION
     });
+    // Best-effort idempotent schema sync (safe no-op if DB is offline)
+    ensureExtendedSchema().catch(() => {});
   });
 }
 

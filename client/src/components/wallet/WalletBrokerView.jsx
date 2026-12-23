@@ -19,6 +19,7 @@ import {
   fetchBrokerLiveHoldings
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { useConfirm } from '../common/ConfirmModal.jsx';
 
 const loadRazorpayScript = () => {
   return new Promise((resolve) => {
@@ -32,6 +33,7 @@ const loadRazorpayScript = () => {
 };
 
 export const WalletBrokerView = ({ onBalanceUpdated }) => {
+  const confirm = useConfirm();
   const [activeSubTab, setActiveSubTab] = useState('WALLET'); // WALLET, BANKS, BROKER
   const [notice, setNotice] = useState(null);
 
@@ -257,9 +259,12 @@ export const WalletBrokerView = ({ onBalanceUpdated }) => {
 
   const handleToggleMode = async (mode) => {
     if (mode === 'LIVE') {
-      const ok = window.confirm(
-        'WARNING: Enabling LIVE BROKER mode routes orders in the Stocks terminal to your REAL brokerage account with real money. Continue?'
-      );
+      const ok = await confirm({
+        title: 'Enable LIVE Broker Mode?',
+        message: 'WARNING: Enabling LIVE BROKER mode routes orders in the Stocks terminal to your REAL brokerage account with real money. Continue?',
+        confirmLabel: 'Enable LIVE Mode',
+        variant: 'danger'
+      });
       if (!ok) return;
     }
     try {

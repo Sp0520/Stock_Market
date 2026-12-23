@@ -12,8 +12,12 @@ import {
   fetchAdminHealthCheck
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useConfirm } from '../common/ConfirmModal.jsx';
 
 export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersonalSandbox }) => {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -109,7 +113,7 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       const data = await fetchAdminHealthCheck();
       setHealthReport(data);
     } catch (err) {
-      alert("System health check failed: " + err.message);
+      toast.error("System health check failed: " + err.message);
     } finally {
       setHealthLoading(false);
     }
@@ -119,11 +123,11 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
     e.preventDefault();
     try {
       await updateUserBalance(balanceModalUser.id, parseFloat(newBalance));
-      alert(`Wallet updated for ${balanceModalUser.name}`);
+      toast.success(`Wallet updated for ${balanceModalUser.name}`);
       setBalanceModalUser(null);
       await loadAdminData();
     } catch (err) {
-      alert("Failed updating balance: " + err.message);
+      toast.error("Failed updating balance: " + err.message);
     }
   };
 
@@ -146,26 +150,32 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       };
       if (editingIpo) {
         await updateAdminIpo(editingIpo.id, payload);
-        alert("IPO record updated successfully");
+        toast.success("IPO record updated successfully");
       } else {
         await createAdminIpo(payload);
-        alert("New IPO created successfully");
+        toast.success("New IPO created successfully");
       }
       setShowIpoModal(false);
       setEditingIpo(null);
       await loadAdminData();
     } catch (err) {
-      alert("Failed saving IPO: " + err.message);
+      toast.error("Failed saving IPO: " + err.message);
     }
   };
 
   const handleDeleteIpo = async (ipo) => {
-    if (!window.confirm(`Remove "${ipo.company}" from the IPO catalog?`)) return;
+    const ok = await confirm({
+      title: 'Remove IPO',
+      message: `Remove "${ipo.company}" from the IPO catalog?`,
+      confirmLabel: 'Remove IPO',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await deleteAdminIpo(ipo.id);
       await loadAdminData();
     } catch (err) {
-      alert("Failed removing IPO: " + err.message);
+      toast.error("Failed removing IPO: " + err.message);
     }
   };
 
@@ -174,7 +184,7 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       await updateAdminIpo(ipo.id, { status: nextStatus });
       await loadAdminData();
     } catch (err) {
-      alert("Failed updating IPO status: " + err.message);
+      toast.error("Failed updating IPO status: " + err.message);
     }
   };
 
@@ -183,7 +193,7 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       await updateAdminIpoApplicationStatus(applicationNo, nextStatus);
       await loadAdminData();
     } catch (err) {
-      alert("Failed updating application status: " + err.message);
+      toast.error("Failed updating application status: " + err.message);
     }
   };
 
@@ -192,7 +202,7 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       await deleteAnnouncement(id);
       await loadAdminData();
     } catch (err) {
-      alert("Failed deleting announcement: " + err.message);
+      toast.error("Failed deleting announcement: " + err.message);
     }
   };
 
@@ -205,13 +215,13 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
         category: annCat,
         severity: annSev
       });
-      alert("Announcement published!");
+      toast.success("Announcement published!");
       setShowAnnModal(false);
       setAnnTitle('');
       setAnnMsg('');
       await loadAdminData();
     } catch (err) {
-      alert("Failed publishing announcement: " + err.message);
+      toast.error("Failed publishing announcement: " + err.message);
     }
   };
 

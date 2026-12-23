@@ -8,8 +8,12 @@ import {
   fetchSipTransactions, fetchMutualFunds 
 } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
+import { useToast } from '../common/ToastProvider.jsx';
+import { useConfirm } from '../common/ConfirmModal.jsx';
 
 export const SipView = () => {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [sipPlans, setSipPlans] = useState([]);
   const [mutualFunds, setMutualFunds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -68,7 +72,7 @@ export const SipView = () => {
       await updateSipStatus(planId, newStatus);
       await loadSipData();
     } catch (err) {
-      alert("Failed to update SIP status: " + err.message);
+      toast.error("Failed to update SIP status: " + err.message);
     }
   };
 
@@ -82,7 +86,7 @@ export const SipView = () => {
       setModifyingPlan(null);
       await loadSipData();
     } catch (err) {
-      alert("Failed to modify SIP: " + err.message);
+      toast.error("Failed to modify SIP: " + err.message);
     }
   };
 
@@ -103,7 +107,7 @@ export const SipView = () => {
     e.preventDefault();
     const token = localStorage.getItem('authToken');
     if (!token) {
-      alert("Please log in to start a simulated SIP.");
+      toast.warning("Please log in to start a simulated SIP.");
       return;
     }
     try {
@@ -117,11 +121,11 @@ export const SipView = () => {
         expectedReturn: parseFloat(expectedReturn),
         executeFirstNow: true
       });
-      alert(res.message);
+      toast.success(res.message);
       setShowCreateModal(false);
       await loadSipData();
     } catch (err) {
-      alert("Failed to create SIP: " + err.message);
+      toast.error("Failed to create SIP: " + err.message);
     } finally {
       setCreateLoading(false);
     }
@@ -360,8 +364,14 @@ export const SipView = () => {
 
                   {plan.status !== 'CANCELLED' && (
                     <button
-                      onClick={() => {
-                        if (confirm(`Are you sure you want to cancel SIP ${plan.sipCode}?`)) {
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Cancel SIP Plan',
+                          message: `Are you sure you want to cancel SIP ${plan.sipCode}?`,
+                          confirmLabel: 'Cancel SIP',
+                          variant: 'danger'
+                        });
+                        if (ok) {
                           handleStatusChange(plan.id, 'CANCELLED');
                         }
                       }}

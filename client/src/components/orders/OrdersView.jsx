@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Calendar, RefreshCw, FileText, Receipt, X } from 'lucide-react';
+import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download } from 'lucide-react';
 import { fetchTransactions, fetchPortfolio } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
+import { exportRowsToCsv } from '../../utils/exportCsv.js';
+import { useToast } from '../common/ToastProvider.jsx';
 
 export const OrdersView = () => {
+  const toast = useToast();
   const [activeTab, setActiveTab] = useState('TRANSACTIONS'); // TRANSACTIONS or ORDERS
   const [transactions, setTransactions] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -194,6 +197,24 @@ export const OrdersView = () => {
 
   const activeRecords = activeTab === 'TRANSACTIONS' ? filteredTxs : filteredOrders;
 
+  const handleExportCsv = () => {
+    const filename = activeTab === 'TRANSACTIONS' ? 'finnexa-wallet-ledger.csv' : 'finnexa-executed-orders.csv';
+    const exported = exportRowsToCsv(
+      filename,
+      [
+        { label: 'Date', accessor: (r) => new Date(r.payment_date).toLocaleString('en-IN') },
+        { label: 'Reference ID', key: 'payment_id' },
+        { label: 'Description', key: 'description' },
+        { label: 'Status', key: 'status' },
+        { label: 'Debit (INR)', key: 'debit' },
+        { label: 'Credit (INR)', key: 'credit' }
+      ],
+      activeRecords
+    );
+    if (exported) toast.success(`Exported ${activeRecords.length} rows to ${filename}`);
+    else toast.warning('No records to export for the current filters.');
+  };
+
   const handleRowClick = (record) => {
     // Check if it is a buy/sell trade to draw itemized receipt
     const desc = record.description.toLowerCase();
@@ -245,6 +266,14 @@ export const OrdersView = () => {
         </div>
 
         <div className="flex items-center gap-2 bg-slate-950/80 p-1 rounded-xl border border-white/5">
+          <button
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 transition-all"
+            title="Download CSV"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
           <button
             onClick={() => { setActiveTab('TRANSACTIONS'); setSelectedType('ALL'); }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
