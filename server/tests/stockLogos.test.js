@@ -8,7 +8,7 @@ test('stockLogos maps 180+ top Indian stocks cleanly and provides fallback helpe
   const src = fs.readFileSync(file, 'utf8');
 
   const matches = src.match(/:\s*'[a-z0-9.-]+\.[a-z]{2,}'/gi) || [];
-  assert.ok(matches.length >= 180, `Expected >=180 mapped stock domains, got ${matches.length}`);
+  assert.ok(matches.length >= 300, `Expected >=300 mapped stock domains, got ${matches.length}`);
 
   assert.match(src, /RELIANCE:\s*'ril\.com'/);
   assert.match(src, /TCS:\s*'tcs\.com'/);

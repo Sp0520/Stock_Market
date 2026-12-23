@@ -13,6 +13,7 @@ import {
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { fetchAdminAuditLogs } from '../../services/phase2Api.js';
+import { getApiBaseUrl } from '../../services/api/core.js';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
@@ -35,6 +36,14 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
   const [auditSource, setAuditSource] = useState('MEMORY');
   const [auditFilter, setAuditFilter] = useState('ALL');
   const [auditLoading, setAuditLoading] = useState(false);
+  const [serverHealth, setServerHealth] = useState(null);
+
+  useEffect(() => {
+    fetch(`${getApiBaseUrl()}/health`)
+      .then((r) => r.json())
+      .then((d) => { if (d?.success) setServerHealth(d); })
+      .catch(() => {});
+  }, []);
 
   const loadAuditLogs = async (action = auditFilter) => {
     try {
@@ -296,6 +305,25 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
       </div>
 
       {/* Navigation Tabs */}
+      {serverHealth && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border text-xs font-mono ${
+            serverHealth.env === 'production'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+          }`}
+        >
+          <span>
+            {serverHealth.env === 'production'
+              ? '✓ Production Mode Active'
+              : '⚠ Server is running with NODE_ENV=' + (serverHealth.env || 'development') + ' — set NODE_ENV=production on Render to disable demo OTPs & enable HSTS.'}
+          </span>
+          <span className="text-[11px] opacity-90">
+            DB: <strong>{serverHealth.db}</strong> • Reqs: <strong>{serverHealth.metrics?.totalRequests ?? 0}</strong> • Avg: <strong>{serverHealth.metrics?.avgLatencyMs ?? 0}ms</strong>
+          </span>
+        </div>
+      )}
+
       <div className="flex items-center gap-1.5 border-b border-slate-800 pb-2 overflow-x-auto scrollbar-none">
         {[
           { id: 'STATS', label: 'System Stats', icon: Layers },

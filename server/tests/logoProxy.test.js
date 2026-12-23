@@ -26,7 +26,7 @@ test.after(async () => {
 test('normalizeSymbol strips exchange suffixes and uppercases tickers', () => {
   assert.equal(normalizeSymbol('reliance.ns'), 'RELIANCE');
   assert.equal(normalizeSymbol('TCS.BO'), 'TCS');
-  assert.ok(Object.keys(SERVER_STOCK_DOMAINS).length >= 180);
+  assert.ok(Object.keys(SERVER_STOCK_DOMAINS).length >= 300);
 });
 
 test('GET /api/logo/domains returns allowlisted stock domain registry', async () => {
@@ -34,7 +34,7 @@ test('GET /api/logo/domains returns allowlisted stock domain registry', async ()
   assert.equal(res.status, 200);
   const json = await res.json();
   assert.equal(json.success, true);
-  assert.ok(json.count >= 180);
+  assert.ok(json.count >= 300);
   assert.equal(json.domains.RELIANCE, 'ril.com');
 });
 
