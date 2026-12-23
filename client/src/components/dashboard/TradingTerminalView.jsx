@@ -18,9 +18,18 @@ import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { usePriceFlash } from '../../hooks/usePriceFlash.js';
+import { computeSMA, computeEMA, computeRSI } from '../../utils/indicators.js';
 
 // Custom canvas-based candlestick chart component for maximum performance
-const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, setHoveredCandle }) => {
+const CanvasChart = ({
+  candles = [],
+  chartMode = 'CANDLESTICK',
+  hoveredCandle,
+  setHoveredCandle,
+  showSma20 = false,
+  showEma9 = true
+}) => {
   const canvasRef = React.useRef(null);
   const containerRef = React.useRef(null);
   const [mousePos, setMousePos] = React.useState({ x: 0, y: 0 });
@@ -106,29 +115,28 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
       ctx.fillRect(x - w / 2, y, w, volHeight);
     });
 
-    const smaPeriod = 9;
-    if (candles.length >= smaPeriod) {
+    const closes = candles.map((c) => c.close);
+    const drawOverlayLine = (series, stroke) => {
       ctx.beginPath();
-      ctx.strokeStyle = 'rgba(124, 92, 252, 0.6)';
-      ctx.lineWidth = 1.5;
-      
-      for (let i = smaPeriod - 1; i < candles.length; i++) {
-        let sum = 0;
-        for (let j = 0; j < smaPeriod; j++) {
-          sum += candles[i - j].close;
-        }
-        const avg = sum / smaPeriod;
-        const x = xProj(i);
-        const y = yProj(avg);
-        
-        if (i === smaPeriod - 1) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.6;
+      let started = false;
+      series.forEach((val, idx) => {
+        if (val === null) return;
+        const x = xProj(idx);
+        const y = yProj(val);
+        if (!started) {
           ctx.moveTo(x, y);
+          started = true;
         } else {
           ctx.lineTo(x, y);
         }
-      }
-      ctx.stroke();
-    }
+      });
+      if (started) ctx.stroke();
+    };
+
+    if (showEma9) drawOverlayLine(computeEMA(closes, 9), 'rgba(167, 139, 250, 0.85)');
+    if (showSma20) drawOverlayLine(computeSMA(closes, 20), 'rgba(251, 191, 36, 0.85)');
 
     if (chartMode === 'CANDLESTICK') {
       candles.forEach((c, idx) => {
@@ -227,7 +235,7 @@ const CanvasChart = ({ candles = [], chartMode = 'CANDLESTICK', hoveredCandle, s
       ctx.textAlign = 'center';
       ctx.fillText(timeStr, x, paddingTop + plotHeight + 26);
     }
-  }, [candles, chartMode, mousePos, isMouseOver]);
+  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9]);
 
   const updateHoverAtPoint = (clientX, clientY) => {
     const canvas = canvasRef.current;
@@ -286,6 +294,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const toast = useToast();
   const confirm = useConfirm();
   const { getLiveQuote } = useMarketData();
+  const [showSma20, setShowSma20] = useState(true);
+  const [showEma9, setShowEma9] = useState(true);
+  const [showRsi14, setShowRsi14] = useState(false);
+  const liveLtp = getLiveQuote(selectedSymbol)?.price ?? stockDetails?.price;
+  const priceFlash = usePriceFlash(liveLtp);
   const [stocks, setStocks] = useState([]);
   const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
@@ -890,7 +903,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
 
                 <div className="flex items-center gap-3 font-mono text-right">
                   <div>
-                    <div className="text-xl font-black text-white">{formatINR(getLiveQuote(selectedSymbol)?.price ?? stockDetails.price)}</div>
+                    <div className={`text-xl font-black transition-colors duration-300 ${
+                      priceFlash === 'up' ? 'text-emerald-400' : priceFlash === 'down' ? 'text-rose-400' : 'text-white'
+                    }`}>
+                    {formatINR(liveLtp ?? stockDetails.price)}
+                  </div>
                     <div className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${stockDetails.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {stockDetails.change >= 0 ? '▲' : '▼'}
                       <span>{stockDetails.change >= 0 ? '+' : ''}{stockDetails.change.toFixed(2)} ({stockDetails.change >= 0 ? '+' : ''}{stockDetails.changePercent.toFixed(2)}%)</span>
@@ -969,6 +986,37 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       </button>
                     ))}
                   </div>
+
+                  {/* Technical Indicators */}
+                  <div className="flex items-center gap-1 bg-slate-950/80 p-0.5 rounded-xl border border-white/5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setShowEma9((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                        showEma9 ? 'bg-purple-500/25 text-purple-300 border border-purple-500/40' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      EMA 9
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowSma20((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                        showSma20 ? 'bg-amber-500/25 text-amber-300 border border-amber-500/40' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      SMA 20
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRsi14((v) => !v)}
+                      className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
+                        showRsi14 ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-500/40' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      RSI 14
+                    </button>
+                  </div>
                 </div>
 
                 {/* High-Performance Canvas Candlestick Chart */}
@@ -994,10 +1042,26 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         chartMode={chartMode}
                         hoveredCandle={hoveredCandle}
                         setHoveredCandle={setHoveredCandle}
+                        showSma20={showSma20}
+                        showEma9={showEma9}
                       />
                     </div>
                   )}
                 </div>
+
+                {showRsi14 && candles.length > 14 && (() => {
+                  const rsiSeries = computeRSI(candles.map((c) => c.close), 14);
+                  const latestRsi = [...rsiSeries].reverse().find((v) => v !== null);
+                  if (latestRsi === undefined) return null;
+                  const zone = latestRsi >= 70 ? 'OVERBOUGHT' : latestRsi <= 30 ? 'OVERSOLD' : 'NEUTRAL';
+                  const tone = latestRsi >= 70 ? 'text-rose-300 border-rose-500/40 bg-rose-500/10' : latestRsi <= 30 ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : 'text-cyan-300 border-cyan-500/30 bg-cyan-500/10';
+                  return (
+                    <div className={`flex items-center justify-between px-3.5 py-2 rounded-xl border text-[11px] font-mono ${tone}`}>
+                      <span>RSI (14): <strong>{latestRsi.toFixed(2)}</strong></span>
+                      <span>Zone: <strong>{zone}</strong> (70 overbought / 30 oversold)</span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Company / Index Profile card */}

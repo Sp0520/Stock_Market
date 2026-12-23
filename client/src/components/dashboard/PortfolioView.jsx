@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { 
   TrendingUp, TrendingDown, Wallet, Plus, ArrowUpRight, 
-  DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck 
+  DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet 
 } from 'lucide-react';
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
+import { fetchTaxReport } from '../../services/phase2Api.js';
+import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
@@ -14,7 +16,21 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
   const [portfolio, setPortfolio] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [portfolioTab, setPortfolioTab] = useState('ALL'); // ALL, STOCKS, MUTUAL_FUNDS, SIPS, IPOS
+  const [portfolioTab, setPortfolioTab] = useState('ALL'); // ALL, STOCKS, MUTUAL_FUNDS, SIPS, IPOS, TAX
+  const [taxReport, setTaxReport] = useState(null);
+  const [taxLoading, setTaxLoading] = useState(false);
+
+  const loadTaxReport = async () => {
+    try {
+      setTaxLoading(true);
+      const data = await fetchTaxReport();
+      setTaxReport(data);
+    } catch (err) {
+      toast.warning(err.message || 'Unable to load tax report.');
+    } finally {
+      setTaxLoading(false);
+    }
+  };
   
   // Funds Transaction State
   const [fundAmount, setFundAmount] = useState('');
@@ -220,11 +236,15 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           { id: 'STOCKS', label: `Stocks (${stockMetrics.holdings.length})` },
           { id: 'MUTUAL_FUNDS', label: `Mutual Funds (${mfMetrics.holdings.length})` },
           { id: 'SIPS', label: `Active SIPs (${sipMetrics.plans.length})` },
-          { id: 'IPOS', label: `IPO Applications (${ipoMetrics.applications.length})` }
+          { id: 'IPOS', label: `IPO Applications (${ipoMetrics.applications.length})` },
+          { id: 'TAX', label: 'Tax Report (STCG/LTCG)' }
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setPortfolioTab(tab.id)}
+            onClick={() => {
+              setPortfolioTab(tab.id);
+              if (tab.id === 'TAX' && !taxReport) loadTaxReport();
+            }}
             className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               portfolioTab === tab.id
                 ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
@@ -310,6 +330,70 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION: CAPITAL GAINS TAX REPORT (STCG/LTCG) */}
+          {portfolioTab === 'TAX' && (
+            <div className="glass-card rounded-2xl border border-emerald-500/20 overflow-hidden">
+              <div className="p-4 bg-white/5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" /> Capital Gains Estimate (FY Rules)
+                </span>
+                {taxReport?.lots?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      exportRowsToCsv(
+                        'finnexa-tax-report.csv',
+                        [
+                          { label: 'Symbol', key: 'symbol' },
+                          { label: 'Qty', key: 'qty' },
+                          { label: 'Avg Buy', key: 'avgBuyPrice' },
+                          { label: 'Current Price', key: 'currentPrice' },
+                          { label: 'Unrealized Gain (INR)', key: 'unrealizedGain' },
+                          { label: 'Holding Days', key: 'holdingDays' },
+                          { label: 'Tax Term', key: 'taxTerm' }
+                        ],
+                        taxReport.lots
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30"
+                  >
+                    <Download className="w-3 h-3" /> Export CSV
+                  </button>
+                )}
+              </div>
+
+              {taxLoading ? (
+                <div className="p-10 text-center text-xs text-slate-400 font-mono">Calculating STCG / LTCG lots...</div>
+              ) : !taxReport ? (
+                <div className="p-10 text-center text-xs text-slate-400">
+                  Sign in to generate your estimated STCG (20%) &amp; LTCG (12.5% above ₹1.25L) report.
+                </div>
+              ) : (
+                <div className="p-4 space-y-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                      <span className="text-[10px] text-slate-400 block font-sans">Unrealized STCG</span>
+                      <span className="text-sm font-bold text-white">{formatINR(taxReport.summary.unrealizedStcg)}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                      <span className="text-[10px] text-slate-400 block font-sans">Unrealized LTCG</span>
+                      <span className="text-sm font-bold text-white">{formatINR(taxReport.summary.unrealizedLtcg)}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                      <span className="text-[10px] text-slate-400 block font-sans">Est. STCG Tax (20%)</span>
+                      <span className="text-sm font-bold text-amber-300">{formatINR(taxReport.summary.estimatedStcgTax)}</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                      <span className="text-[10px] text-slate-400 block font-sans">Est. Total Tax</span>
+                      <span className="text-sm font-bold text-rose-300">{formatINR(taxReport.summary.estimatedTotalTax)}</span>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-400">{taxReport.disclaimer}</p>
                 </div>
               )}
             </div>

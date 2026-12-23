@@ -1,13 +1,72 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download } from 'lucide-react';
+import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download, ShieldAlert } from 'lucide-react';
 import { fetchTransactions, fetchPortfolio } from '../../services/api.js';
+import { fetchTriggerOrders, createTriggerOrderApi, cancelTriggerOrderApi } from '../../services/phase2Api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { useToast } from '../common/ToastProvider.jsx';
+import { useConfirm } from '../common/ConfirmModal.jsx';
 
 export const OrdersView = () => {
   const toast = useToast();
+  const confirm = useConfirm();
+  const [triggers, setTriggers] = useState([]);
+  const [trigForm, setTrigForm] = useState({
+    symbol: 'RELIANCE',
+    side: 'SELL',
+    triggerType: 'STOP_LOSS',
+    triggerPrice: '',
+    qty: '1'
+  });
+
+  const loadTriggers = async () => {
+    try {
+      const list = await fetchTriggerOrders();
+      setTriggers(list);
+    } catch (err) {
+      toast.error(err.message || 'Failed loading trigger orders');
+    }
+  };
+
+  useEffect(() => {
+    loadTriggers();
+  }, []);
+
+  const handleCreateTrigger = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await createTriggerOrderApi({
+        symbol: trigForm.symbol,
+        side: trigForm.side,
+        triggerType: trigForm.triggerType,
+        triggerPrice: Number(trigForm.triggerPrice),
+        qty: Number(trigForm.qty)
+      });
+      toast.success(res.message || 'Trigger order placed.');
+      setTrigForm((prev) => ({ ...prev, triggerPrice: '' }));
+      await loadTriggers();
+    } catch (err) {
+      toast.error(err.message || 'Failed placing trigger order');
+    }
+  };
+
+  const handleCancelTrigger = async (order) => {
+    const ok = await confirm({
+      title: 'Cancel Trigger Order',
+      message: `Cancel ${order.triggerType} ${order.side} trigger for ${order.qty} ${order.symbol} @ ₹${order.triggerPrice}?`,
+      confirmLabel: 'Cancel Order',
+      variant: 'danger'
+    });
+    if (!ok) return;
+    try {
+      await cancelTriggerOrderApi(order.id);
+      toast.info('Trigger order cancelled.');
+      await loadTriggers();
+    } catch (err) {
+      toast.error(err.message || 'Failed cancelling trigger order');
+    }
+  };
   const [activeTab, setActiveTab] = useState('TRANSACTIONS'); // TRANSACTIONS or ORDERS
   const [transactions, setTransactions] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -290,6 +349,14 @@ export const OrdersView = () => {
           >
             📋 Executed Orders
           </button>
+          <button
+            onClick={() => { setActiveTab('TRIGGERS'); loadTriggers(); }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'TRIGGERS' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            🎯 Triggers / GTT ({triggers.filter((t) => t.status === 'ACTIVE').length})
+          </button>
         </div>
       </div>
 
@@ -463,6 +530,126 @@ export const OrdersView = () => {
           </table>
         </div>
       </div>
+
+      {/* Triggers / GTT / Stop-Loss Order Panel */}
+      {activeTab === 'TRIGGERS' && (
+        <div className="glass-card rounded-2xl border border-amber-500/20 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-400" />
+              <h2 className="text-sm font-bold text-white">Stop-Loss, Target &amp; GTT Trigger Orders</h2>
+            </div>
+            <span className="text-[10px] font-mono text-slate-400">Evaluated server-side on every market tick</span>
+          </div>
+
+          <form onSubmit={handleCreateTrigger} className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+            <input
+              type="text"
+              required
+              value={trigForm.symbol}
+              onChange={(e) => setTrigForm((p) => ({ ...p, symbol: e.target.value.toUpperCase() }))}
+              placeholder="Symbol"
+              className="glass-input px-3 py-2 text-xs text-white font-mono uppercase"
+            />
+            <select
+              value={trigForm.triggerType}
+              onChange={(e) => setTrigForm((p) => ({ ...p, triggerType: e.target.value }))}
+              className="glass-input px-3 py-2 text-xs text-white bg-slate-950"
+            >
+              <option value="STOP_LOSS">Stop-Loss</option>
+              <option value="TARGET">Target</option>
+              <option value="GTT">GTT</option>
+            </select>
+            <select
+              value={trigForm.side}
+              onChange={(e) => setTrigForm((p) => ({ ...p, side: e.target.value }))}
+              className="glass-input px-3 py-2 text-xs text-white bg-slate-950"
+            >
+              <option value="BUY">BUY</option>
+              <option value="SELL">SELL</option>
+            </select>
+            <input
+              type="number"
+              required
+              step="0.01"
+              min="0.01"
+              value={trigForm.triggerPrice}
+              onChange={(e) => setTrigForm((p) => ({ ...p, triggerPrice: e.target.value }))}
+              placeholder="Trigger ₹"
+              className="glass-input px-3 py-2 text-xs text-white font-mono"
+            />
+            <input
+              type="number"
+              required
+              step="1"
+              min="1"
+              value={trigForm.qty}
+              onChange={(e) => setTrigForm((p) => ({ ...p, qty: e.target.value }))}
+              placeholder="Qty"
+              className="glass-input px-3 py-2 text-xs text-white font-mono"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
+            >
+              Place Trigger
+            </button>
+          </form>
+
+          {triggers.length === 0 ? (
+            <p className="text-xs text-slate-400">No trigger orders placed yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left font-mono">
+                <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px]">
+                  <tr>
+                    <th className="p-3">ID</th>
+                    <th className="p-3">Symbol</th>
+                    <th className="p-3">Type</th>
+                    <th className="p-3">Side</th>
+                    <th className="p-3 text-right">Qty</th>
+                    <th className="p-3 text-right">Trigger</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {triggers.map((o) => (
+                    <tr key={o.id} className="hover:bg-white/5">
+                      <td className="p-3 text-cyan-300">{o.id}</td>
+                      <td className="p-3 font-bold text-white">{o.symbol}</td>
+                      <td className="p-3 text-slate-300">{o.triggerType}</td>
+                      <td className={`p-3 font-bold ${o.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>{o.side}</td>
+                      <td className="p-3 text-right text-slate-200">{o.qty}</td>
+                      <td className="p-3 text-right text-white">{o.condition === 'LTE' ? '≤ ' : '≥ '}{formatINR(o.triggerPrice)}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                          o.status === 'TRIGGERED' ? 'bg-emerald-500/20 text-emerald-300' :
+                          o.status === 'CANCELLED' ? 'bg-slate-700/50 text-slate-400' :
+                          'bg-amber-500/20 text-amber-300'
+                        }`}>
+                          {o.status}
+                        </span>
+                      </td>
+                      <td className="p-3 text-center">
+                        {o.status === 'ACTIVE' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelTrigger(o)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-[10px] font-sans font-semibold"
+                          >
+                            Cancel
+                          </button>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Contract Note / Itemized Receipt Modal */}
       {selectedReceiptOrder && (

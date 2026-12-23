@@ -12,6 +12,8 @@ import {
   fetchAdminHealthCheck
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { fetchAdminAuditLogs } from '../../services/phase2Api.js';
+import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 
@@ -29,6 +31,23 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
   const [activeTab, setActiveTab] = useState('STATS'); // STATS, USERS, IPOS, IPO_APPS, ORDERS, ANNOUNCEMENTS, HEALTH
   const [healthReport, setHealthReport] = useState(null);
   const [healthLoading, setHealthLoading] = useState(false);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditSource, setAuditSource] = useState('MEMORY');
+  const [auditFilter, setAuditFilter] = useState('ALL');
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const loadAuditLogs = async (action = auditFilter) => {
+    try {
+      setAuditLoading(true);
+      const data = await fetchAdminAuditLogs({ limit: 150, action });
+      setAuditLogs(data.logs || []);
+      setAuditSource(data.source || 'MEMORY');
+    } catch (err) {
+      toast.error('Failed loading audit logs: ' + err.message);
+    } finally {
+      setAuditLoading(false);
+    }
+  };
   const [userSearch, setUserSearch] = useState('');
   const [ipoSearch, setIpoSearch] = useState('');
   const [ipoStatusFilter, setIpoStatusFilter] = useState('ALL');
@@ -285,13 +304,17 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
           { id: 'IPO_APPS', label: `IPO Applications (${ipoApplications.length})`, icon: ClipboardList },
           { id: 'ORDERS', label: `Order Audit (${orders.length})`, icon: History },
           { id: 'ANNOUNCEMENTS', label: `Notices (${announcements.length})`, icon: Megaphone },
+          { id: 'AUDIT', label: 'Audit Trail', icon: ShieldCheck },
           { id: 'HEALTH', label: 'System Check', icon: Activity }
         ].map((tab) => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                if (tab.id === 'AUDIT') loadAuditLogs(auditFilter);
+              }}
               className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                 activeTab === tab.id
                   ? 'bg-blue-600/20 text-blue-300 border border-blue-500/40'
@@ -900,6 +923,95 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
                 Publish Notice Broadcast
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SECURITY AUDIT TRAIL */}
+      {activeTab === 'AUDIT' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold text-white">Security &amp; Financial Audit Trail</h3>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                {auditSource}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={auditFilter}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setAuditFilter(next);
+                  loadAuditLogs(next);
+                }}
+                className="bg-slate-900 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white font-mono"
+              >
+                <option value="ALL">All Actions</option>
+                <option value="RAZORPAY_CREDIT">RAZORPAY_CREDIT</option>
+                <option value="TRIGGER_CREATED">TRIGGER_CREATED</option>
+                <option value="TRIGGER_EXECUTED">TRIGGER_EXECUTED</option>
+                <option value="TRIGGER_CANCELLED">TRIGGER_CANCELLED</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => loadAuditLogs(auditFilter)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-semibold flex items-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" /> Refresh
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  exportRowsToCsv(
+                    'finnexa-audit-logs.csv',
+                    [
+                      { label: 'Timestamp', key: 'created_at' },
+                      { label: 'Action', key: 'action' },
+                      { label: 'User ID', key: 'user_id' },
+                      { label: 'Entity', key: 'entity_type' },
+                      { label: 'Entity ID', key: 'entity_id' },
+                      { label: 'IP Address', key: 'ip_address' }
+                    ],
+                    auditLogs
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
+              >
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-2xl border border-white/10 overflow-x-auto">
+            {auditLoading ? (
+              <div className="p-8 text-center text-xs text-slate-400 font-mono">Loading audit events...</div>
+            ) : auditLogs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">No audit events recorded yet.</div>
+            ) : (
+              <table className="w-full text-xs text-left font-mono">
+                <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px]">
+                  <tr>
+                    <th className="p-3">Time</th>
+                    <th className="p-3">Action</th>
+                    <th className="p-3">User</th>
+                    <th className="p-3">Entity</th>
+                    <th className="p-3">IP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {auditLogs.map((log, i) => (
+                    <tr key={log.id || i} className="hover:bg-white/5">
+                      <td className="p-3 text-slate-400 whitespace-nowrap">{new Date(log.created_at).toLocaleString('en-IN')}</td>
+                      <td className="p-3 text-cyan-300 font-bold">{log.action}</td>
+                      <td className="p-3 text-slate-200">{log.user_id ?? '—'}</td>
+                      <td className="p-3 text-slate-300">{log.entity_type ? `${log.entity_type}:${log.entity_id || ''}` : '—'}</td>
+                      <td className="p-3 text-slate-400">{log.ip_address || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, TrendingUp, TrendingDown, Eye, Plus, Search } from 'lucide-react';
+import { Trash2, TrendingUp, TrendingDown, Eye, Plus, Search, Bell } from 'lucide-react';
 import { fetchWatchlist, addToWatchlist, removeFromWatchlist, fetchStocksList } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
@@ -8,7 +8,21 @@ import { useMarketData } from '../../context/MarketDataContext.jsx';
 
 export const WatchlistView = ({ onSelectStock }) => {
   const toast = useToast();
-  const { getLiveQuote } = useMarketData();
+  const { getLiveQuote, alerts, addAlert, removeAlert } = useMarketData();
+  const [alertSymbol, setAlertSymbol] = useState('RELIANCE');
+  const [alertCondition, setAlertCondition] = useState('ABOVE');
+  const [alertTarget, setAlertTarget] = useState('');
+
+  const handleCreateAlert = (e) => {
+    e.preventDefault();
+    const created = addAlert({ symbol: alertSymbol, condition: alertCondition, targetPrice: alertTarget });
+    if (!created) {
+      toast.warning('Enter a valid stock symbol and positive target price.');
+      return;
+    }
+    setAlertTarget('');
+    toast.success(`Alert set: ${created.symbol} ${created.condition} ₹${created.targetPrice}`);
+  };
   const [watchlist, setWatchlist] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -207,6 +221,77 @@ export const WatchlistView = ({ onSelectStock }) => {
           })}
         </div>
       )}
+
+      {/* PRICE ALERTS MANAGER (Evaluated automatically on every live SSE tick) */}
+      <div className="glass-card rounded-2xl border border-white/10 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bell className="w-4 h-4 text-amber-400" />
+            <h2 className="text-sm font-bold text-white">Live Price Alerts ({alerts.length})</h2>
+          </div>
+          <span className="text-[10px] font-mono text-slate-400">Auto-checked against SSE ticks</span>
+        </div>
+
+        <form onSubmit={handleCreateAlert} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+          <input
+            type="text"
+            value={alertSymbol}
+            onChange={(e) => setAlertSymbol(e.target.value.toUpperCase())}
+            placeholder="Symbol (e.g. RELIANCE)"
+            className="glass-input px-3 py-2 text-xs text-white font-mono uppercase"
+          />
+          <select
+            value={alertCondition}
+            onChange={(e) => setAlertCondition(e.target.value)}
+            className="glass-input px-3 py-2 text-xs text-white bg-slate-950"
+          >
+            <option value="ABOVE">Rises Above (≥)</option>
+            <option value="BELOW">Drops Below (≤)</option>
+          </select>
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={alertTarget}
+            onChange={(e) => setAlertTarget(e.target.value)}
+            placeholder="Target ₹"
+            className="glass-input px-3 py-2 text-xs text-white font-mono"
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
+          >
+            + Add Alert
+          </button>
+        </form>
+
+        {alerts.length === 0 ? (
+          <p className="text-xs text-slate-400">No price alerts configured yet.</p>
+        ) : (
+          <div className="divide-y divide-white/5">
+            {alerts.map((a) => (
+              <div key={a.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5 flex-wrap font-mono">
+                  <span className="font-bold text-white">{a.symbol}</span>
+                  <span className="text-slate-400">{a.condition === 'ABOVE' ? '≥' : '≤'}</span>
+                  <span className="text-cyan-300 font-semibold">{formatINR(a.targetPrice)}</span>
+                  <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${a.triggered ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'}`}>
+                    {a.triggered ? `TRIGGERED @ ${formatINR(a.triggeredPrice || a.targetPrice)}` : 'ACTIVE'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeAlert(a.id)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                  title="Delete alert"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
     </div>
   );

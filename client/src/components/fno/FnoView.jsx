@@ -12,6 +12,7 @@ import {
   searchStocks
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { PayoffChart } from './PayoffChart.jsx';
 
 const formatOiLakhs = (oi) => {
   if (!oi && oi !== 0) return '0';
@@ -890,21 +891,31 @@ export const FnoView = ({ onOrderExecuted }) => {
                 </div>
               </div>
 
-              {/* Payoff Snapshot */}
+              {/* Payoff Snapshot & SVG Curve */}
               {payoff && (
-                <div className="grid grid-cols-3 gap-2 text-center font-mono bg-slate-950/70 p-3 rounded-xl border border-white/5 text-[10px]">
-                  <div>
-                    <span className="text-slate-500 block">Breakeven</span>
-                    <span className="text-white font-bold">{payoff.breakeven}</span>
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-3 gap-2 text-center font-mono bg-slate-950/70 p-3 rounded-xl border border-white/5 text-[10px]">
+                    <div>
+                      <span className="text-slate-500 block">Breakeven</span>
+                      <span className="text-white font-bold">{payoff.breakeven}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Max Profit</span>
+                      <span className="text-emerald-400 font-bold">{payoff.maxProfit}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Max Loss</span>
+                      <span className="text-rose-400 font-bold">{payoff.maxLoss}</span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block">Max Profit</span>
-                    <span className="text-emerald-400 font-bold">{payoff.maxProfit}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Max Loss</span>
-                    <span className="text-rose-400 font-bold">{payoff.maxLoss}</span>
-                  </div>
+                  <PayoffChart
+                    spot={chainData?.spotPrice || ticket.strike || ticket.price}
+                    strike={ticket.strike || chainData?.spotPrice}
+                    premium={ticket.price}
+                    side={ticketSide}
+                    instrumentType={ticket.instrumentType === 'FUT' ? 'FUT' : (ticket.optionType || 'CE')}
+                    qty={ticketLots * (ticket.lotSize || 1)}
+                  />
                 </div>
               )}
 

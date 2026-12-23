@@ -1,0 +1,19 @@
+{
+  "name": "FinNexa — Indian Stock Market Platform",
+  "short_name": "FinNexa",
+  "description": "Real-time NSE & BSE equity trading terminal, F&O option chain, mutual funds, SIP, IPO hub, and AI portfolio insights.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
