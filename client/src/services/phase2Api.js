@@ -108,6 +108,17 @@ export const fetchTaxReport = async () => {
   return handleJson(res);
 };
 
+export const fetchPortfolioPerformance = async (days = 30) => {
+  const token = localStorage.getItem('authToken');
+  if (!token) {
+    throw new Error('Sign in to view your equity curve & benchmark analytics.');
+  }
+  const res = await fetch(`${getApiBaseUrl()}/portfolio/performance?days=${encodeURIComponent(days)}`, {
+    headers: getHeaders()
+  });
+  return handleJson(res);
+};
+
 export const fetchAdminAuditLogs = async ({ limit = 100, action = '' } = {}) => {
   const params = new URLSearchParams({ limit: String(limit) });
   if (action && action !== 'ALL') params.set('action', action);

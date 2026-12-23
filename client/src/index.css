@@ -341,3 +341,44 @@ h1, h2, h3, h4, h5, .brand-font {
 }
 
 
+
+/* Light Theme Support (toggled via html[data-theme="light"]) */
+html[data-theme="light"],
+html[data-theme="light"] body {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .min-h-screen.bg-\[\#0b0e14\] {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .glass-card,
+html[data-theme="light"] .glass-panel,
+html[data-theme="light"] .bg-\[\#111622\],
+html[data-theme="light"] .bg-\[\#0f141f\]\/95 {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .text-white {
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .text-slate-100,
+html[data-theme="light"] .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .text-slate-300,
+html[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+
+html[data-theme="light"] .glass-input {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}

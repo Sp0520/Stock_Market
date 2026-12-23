@@ -65,8 +65,11 @@ const { encryptObject, decryptObject } = require('./utils/crypto');
 const logger = require('./utils/logger');
 const { logAuditEvent, getClientIp } = require('./services/auditService');
 const { ensureExtendedSchema } = require('./services/persistenceService');
+const { persistIpoDb, deleteIpoDb } = require('./services/dataRepo');
+const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const triggersRouter = require('./routes/triggers');
 const createAnalyticsRouter = require('./routes/analytics');
+const createAnnouncementsRouter = require('./routes/announcements');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -130,8 +133,9 @@ const ALL_STOCKS_MAP = new Map(ALL_STOCKS_DIRECTORY.map(s => [s.symbol.toUpperCa
 
 const app = express();
 
-// Security headers & hardened CORS configuration
+// Security headers, request-ID observability & hardened CORS configuration
 app.use(securityHeaders);
+app.use(requestObservability);
 app.use(cors({
   origin: (origin, callback) => {
     // Allow non-browser / same-origin requests or explicitly allowlisted origins
@@ -184,6 +188,7 @@ app.get('/api/health', async (req, res) => {
     uptimeSec: Math.round(process.uptime()),
     db: dbStatus,
     marketStatus,
+    metrics: getObservabilitySnapshot(),
     timestamp: new Date().toISOString()
   });
 });
@@ -3247,7 +3252,7 @@ app.put('/api/admin/users/:id/balance', authenticateToken, requireAdmin, async (
   res.json({ success: true, message: `Updated balance for ${user.firstname} to ₹${user.availableBalance.toLocaleString('en-IN')}`, balance: user.availableBalance });
 });
 
-app.post('/api/admin/ipos', authenticateToken, requireAdmin, (req, res) => {
+app.post('/api/admin/ipos', authenticateToken, requireAdmin, async (req, res) => {
   const newIpo = {
     id: `ipo-${Date.now().toString().slice(-6)}`,
     ...req.body,
@@ -3255,10 +3260,19 @@ app.post('/api/admin/ipos', authenticateToken, requireAdmin, (req, res) => {
     manualStatusOverride: Boolean(req.body.status)
   };
   IN_MEMORY_IPOS.unshift(newIpo);
+  await persistIpoDb(newIpo);
+  await logAuditEvent({
+    userId: req.user.id,
+    action: 'IPO_CREATED',
+    entityType: 'IPO',
+    entityId: newIpo.id,
+    ipAddress: getClientIp(req),
+    metadata: { symbol: newIpo.symbol, status: newIpo.status }
+  });
   res.json({ success: true, message: "New IPO added successfully", ipo: enrichIpoRecord(newIpo) });
 });
 
-app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
+app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, async (req, res) => {
   const index = IN_MEMORY_IPOS.findIndex(i => i.id === req.params.id);
   if (index === -1) return res.status(404).json({ success: false, message: "IPO not found" });
   IN_MEMORY_IPOS[index] = {
@@ -3266,13 +3280,31 @@ app.put('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
     ...req.body,
     manualStatusOverride: req.body.status ? true : IN_MEMORY_IPOS[index].manualStatusOverride
   };
+  await persistIpoDb(IN_MEMORY_IPOS[index]);
+  await logAuditEvent({
+    userId: req.user.id,
+    action: 'IPO_UPDATED',
+    entityType: 'IPO',
+    entityId: IN_MEMORY_IPOS[index].id,
+    ipAddress: getClientIp(req),
+    metadata: { status: IN_MEMORY_IPOS[index].status }
+  });
   res.json({ success: true, message: "IPO updated successfully", ipo: enrichIpoRecord(IN_MEMORY_IPOS[index]) });
 });
 
-app.delete('/api/admin/ipos/:id', authenticateToken, requireAdmin, (req, res) => {
+app.delete('/api/admin/ipos/:id', authenticateToken, requireAdmin, async (req, res) => {
   const index = IN_MEMORY_IPOS.findIndex(i => i.id === req.params.id);
   if (index === -1) return res.status(404).json({ success: false, message: "IPO not found" });
   const [removed] = IN_MEMORY_IPOS.splice(index, 1);
+  await deleteIpoDb(req.params.id);
+  await logAuditEvent({
+    userId: req.user.id,
+    action: 'IPO_DELETED',
+    entityType: 'IPO',
+    entityId: req.params.id,
+    ipAddress: getClientIp(req),
+    metadata: { company: removed.company }
+  });
   res.json({ success: true, message: `Removed IPO: ${removed.company}` });
 });
 
@@ -3331,35 +3363,8 @@ app.get('/api/admin/orders', authenticateToken, requireAdmin, (req, res) => {
   res.json({ success: true, data: allOrders });
 });
 
-app.get('/api/announcements', (req, res) => {
-  res.json({ success: true, data: IN_MEMORY_ANNOUNCEMENTS });
-});
-
-app.get('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
-  res.json({ success: true, data: IN_MEMORY_ANNOUNCEMENTS });
-});
-
-app.post('/api/admin/announcements', authenticateToken, requireAdmin, (req, res) => {
-  const { title, message, category = 'MARKET_ALERT', severity = 'INFO' } = req.body;
-  const ann = {
-    id: Date.now(),
-    title,
-    message,
-    category,
-    severity,
-    date: 'Just now'
-  };
-  IN_MEMORY_ANNOUNCEMENTS.unshift(ann);
-  res.json({ success: true, message: "Announcement published", announcement: ann });
-});
-
-app.delete('/api/admin/announcements/:id', authenticateToken, requireAdmin, (req, res) => {
-  const targetId = String(req.params.id);
-  const idx = IN_MEMORY_ANNOUNCEMENTS.findIndex(a => String(a.id) === targetId);
-  if (idx === -1) return res.status(404).json({ success: false, message: "Announcement not found" });
-  IN_MEMORY_ANNOUNCEMENTS.splice(idx, 1);
-  res.json({ success: true, message: "Announcement deleted" });
-});
+// Announcements routes extracted into ./routes/announcements.js (DB-first with memory fallback)
+app.use('/api', createAnnouncementsRouter({ memoryStore: IN_MEMORY_ANNOUNCEMENTS }));
 
 app.post('/api/admin/personal/reset', authenticateToken, requireAdmin, (req, res) => {
   const requestedBalance = parseFloat(req.body?.initialBalance);

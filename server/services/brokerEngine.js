@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { IS_PRODUCTION, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = require('../config/env');
 const { timingSafeHexEqual } = require('../utils/crypto');
+const { upsertRazorpayOrderDb, markRazorpayOrderPaidDb } = require('./dataRepo');
 
 // Server-side order registry & payment idempotency ledger
 const PENDING_RAZORPAY_ORDERS = new Map();
@@ -16,6 +17,9 @@ function recordRazorpayOrder({ orderId, userId, amountInr, mode }) {
     status: 'created',
     createdAt: Date.now()
   });
+  if (orderId) {
+    upsertRazorpayOrderDb({ orderId, userId, amountInr: Number(amountInr), mode }).catch(() => {});
+  }
   // Bound memory: prune orders older than 24h
   if (PENDING_RAZORPAY_ORDERS.size > 5000) {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
@@ -35,7 +39,10 @@ function markRazorpayOrderPaid(orderId, paymentId) {
     existing.status = 'paid';
     existing.paymentId = paymentId;
   }
-  if (paymentId) USED_RAZORPAY_PAYMENTS.add(paymentId);
+  if (paymentId) {
+    USED_RAZORPAY_PAYMENTS.add(paymentId);
+    markRazorpayOrderPaidDb(orderId, paymentId).catch(() => {});
+  }
 }
 
 function isRazorpayPaymentUsed(paymentId) {

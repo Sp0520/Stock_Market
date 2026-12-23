@@ -7,6 +7,8 @@ import { ToastProvider, useToast } from './components/common/ToastProvider.jsx';
 import { ConfirmProvider } from './components/common/ConfirmModal.jsx';
 import { CommandPalette } from './components/common/CommandPalette.jsx';
 import { MarketDataProvider, useMarketData } from './context/MarketDataContext.jsx';
+import { ThemeProvider, useTheme } from './context/ThemeContext.jsx';
+import { Sun, Moon } from 'lucide-react';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
 import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
@@ -57,6 +59,7 @@ function ViewLoader() {
 
 function AppShell() {
   const toast = useToast();
+  const { theme, toggleTheme } = useTheme();
   const initialRoute = parseHashRoute();
   const [activeTab, setActiveTabState] = useState(initialRoute.tab);
   const [viewMode, setViewMode] = useState('FINNEXA_TERMINAL');
@@ -385,14 +388,26 @@ function AppShell() {
 
       {/* Compact live stream, IST market status & Ctrl+K quick jump bar */}
       <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-between gap-3 text-[10px] font-mono text-slate-400">
-        <button
-          type="button"
-          onClick={() => setShowCommandPalette(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 transition-colors"
-        >
-          <span>Quick Jump / Search</span>
-          <kbd className="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[9px] text-slate-400">Ctrl+K</kbd>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCommandPalette(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 transition-colors"
+          >
+            <span>Quick Jump / Search</span>
+            <kbd className="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[9px] text-slate-400">Ctrl+K</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle color theme"
+            title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 text-slate-300 transition-colors"
+          >
+            {theme === 'dark' ? <Sun className="w-3 h-3 text-amber-300" /> : <Moon className="w-3 h-3 text-blue-400" />}
+            <span className="hidden sm:inline">{theme === 'dark' ? 'LIGHT' : 'DARK'}</span>
+          </button>
+        </div>
 
         {marketStream.marketStatus && (
           <div className="flex items-center gap-2">
@@ -612,13 +627,15 @@ function AppShell() {
 
 export function App() {
   return (
-    <ToastProvider>
-      <ConfirmProvider>
-        <MarketDataProvider>
-          <AppShell />
-        </MarketDataProvider>
-      </ConfirmProvider>
-    </ToastProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <ConfirmProvider>
+          <MarketDataProvider>
+            <AppShell />
+          </MarketDataProvider>
+        </ConfirmProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
 

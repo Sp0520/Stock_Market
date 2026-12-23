@@ -4,7 +4,7 @@ import {
   DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet 
 } from 'lucide-react';
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
-import { fetchTaxReport } from '../../services/phase2Api.js';
+import { fetchTaxReport, fetchPortfolioPerformance } from '../../services/phase2Api.js';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
@@ -19,6 +19,20 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
   const [portfolioTab, setPortfolioTab] = useState('ALL'); // ALL, STOCKS, MUTUAL_FUNDS, SIPS, IPOS, TAX
   const [taxReport, setTaxReport] = useState(null);
   const [taxLoading, setTaxLoading] = useState(false);
+  const [perfData, setPerfData] = useState(null);
+  const [perfLoading, setPerfLoading] = useState(false);
+
+  const loadPerfData = async () => {
+    try {
+      setPerfLoading(true);
+      const data = await fetchPortfolioPerformance(30);
+      setPerfData(data);
+    } catch (err) {
+      toast.warning(err.message || 'Unable to load equity curve.');
+    } finally {
+      setPerfLoading(false);
+    }
+  };
 
   const loadTaxReport = async () => {
     try {
@@ -237,13 +251,15 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           { id: 'MUTUAL_FUNDS', label: `Mutual Funds (${mfMetrics.holdings.length})` },
           { id: 'SIPS', label: `Active SIPs (${sipMetrics.plans.length})` },
           { id: 'IPOS', label: `IPO Applications (${ipoMetrics.applications.length})` },
-          { id: 'TAX', label: 'Tax Report (STCG/LTCG)' }
+          { id: 'TAX', label: 'Tax Report (STCG/LTCG)' },
+          { id: 'PERFORMANCE', label: 'Equity Curve & Risk' }
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => {
               setPortfolioTab(tab.id);
               if (tab.id === 'TAX' && !taxReport) loadTaxReport();
+              if (tab.id === 'PERFORMANCE' && !perfData) loadPerfData();
             }}
             className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
               portfolioTab === tab.id
@@ -332,6 +348,81 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                   </table>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* SECTION: EQUITY CURVE, DRAWDOWN & BENCHMARK COMPARISON */}
+          {portfolioTab === 'PERFORMANCE' && (
+            <div className="glass-card rounded-2xl border border-cyan-500/20 overflow-hidden p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider font-mono">
+                  30-Day Equity Curve vs NIFTY 50 (Indexed = 100)
+                </h3>
+                <button
+                  type="button"
+                  onClick={loadPerfData}
+                  className="px-3 py-1 rounded-lg text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-200"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {perfLoading ? (
+                <div className="py-10 text-center text-xs text-slate-400 font-mono">Computing drawdown &amp; Sharpe ratio...</div>
+              ) : !perfData ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  Sign in to view your equity curve, max drawdown, alpha, and Sharpe ratio.
+                </div>
+              ) : (() => {
+                const { summary, curve } = perfData;
+                const vals = curve.flatMap((c) => [c.portfolioIndex, c.benchmarkIndex]);
+                const minV = Math.min(...vals) - 1;
+                const maxV = Math.max(...vals) + 1;
+                const w = 560;
+                const h = 160;
+                const pad = 20;
+                const toX = (i) => pad + (i / Math.max(1, curve.length - 1)) * (w - pad * 2);
+                const toY = (v) => pad + ((maxV - v) / (maxV - minV || 1)) * (h - pad * 2);
+                const pPath = curve.map((c, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(c.portfolioIndex).toFixed(1)}`).join(' ');
+                const bPath = curve.map((c, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(c.benchmarkIndex).toFixed(1)}`).join(' ');
+                return (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                      <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block font-sans">Portfolio Return</span>
+                        <span className={`text-sm font-bold ${summary.totalReturnPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {summary.totalReturnPct >= 0 ? '+' : ''}{summary.totalReturnPct}%
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block font-sans">Alpha vs NIFTY</span>
+                        <span className={`text-sm font-bold ${summary.alphaPct >= 0 ? 'text-cyan-300' : 'text-rose-400'}`}>
+                          {summary.alphaPct >= 0 ? '+' : ''}{summary.alphaPct}%
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block font-sans">Max Drawdown</span>
+                        <span className="text-sm font-bold text-amber-300">-{summary.maxDrawdownPct}%</span>
+                      </div>
+                      <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
+                        <span className="text-[10px] text-slate-400 block font-sans">Sharpe Ratio (Est.)</span>
+                        <span className="text-sm font-bold text-white">{summary.sharpeRatio}</span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl bg-[#0d111a] border border-slate-800 p-3">
+                      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40">
+                        <path d={bPath} fill="none" stroke="#64748b" strokeWidth="1.5" strokeDasharray="4 3" />
+                        <path d={pPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" />
+                      </svg>
+                      <div className="flex items-center justify-end gap-4 text-[10px] font-mono mt-1">
+                        <span className="text-cyan-300">— Portfolio</span>
+                        <span className="text-slate-400">-- NIFTY 50 Benchmark</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

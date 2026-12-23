@@ -13,6 +13,7 @@ import {
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { PayoffChart } from './PayoffChart.jsx';
+import { StrategyBuilder } from './StrategyBuilder.jsx';
 
 const formatOiLakhs = (oi) => {
   if (!oi && oi !== 0) return '0';
@@ -812,6 +813,12 @@ export const FnoView = ({ onOrderExecuted }) => {
               </div>
             )}
           </div>
+
+          <StrategyBuilder
+            spotPrice={chainData?.spotPrice || 24500}
+            lotSize={chainData?.lotSize || 25}
+            symbol={selectedSymbol}
+          />
         </div>
       )}
 
