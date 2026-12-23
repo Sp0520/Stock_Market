@@ -19,11 +19,12 @@ test('stockLogos maps 180+ top Indian stocks cleanly and provides fallback helpe
   assert.match(src, /google\.com\/s2\/favicons/);
 });
 
-test('StockAvatar uses same-origin proxy with automatic monogram fallback', () => {
+test('StockAvatar requests same-origin proxy for all listed symbols with automatic monogram fallback', () => {
   const file = path.join(__dirname, '../../client/src/components/common/StockAvatar.jsx');
   const src = fs.readFileSync(file, 'utf8');
   assert.match(src, /getStockDomain/);
   assert.match(src, /\/logo\//);
+  assert.doesNotMatch(src, /if\s*\(\s*!domain\s*\)\s*return\s+null/);
   assert.match(src, /onError=/);
   assert.match(src, /naturalWidth < 12/);
   assert.match(src, /loading="lazy"/);
