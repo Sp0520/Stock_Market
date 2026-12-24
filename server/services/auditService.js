@@ -68,8 +68,8 @@ async function getAuditLogs({ limit = 100, action = null } = {}) {
 }
 
 function getClientIp(req) {
-  const forwarded = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  return forwarded || req?.ip || req?.socket?.remoteAddress || null;
+  // Rely on Express req.ip so app.set('trust proxy', 1) prevents spoofed X-Forwarded-For values
+  return req?.ip || req?.socket?.remoteAddress || null;
 }
 
 module.exports = {

@@ -199,7 +199,7 @@ export const NewsView = () => {
                     <a
                       href={item.link}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1 transition-colors"
                     >
                       Read Article <ExternalLink className="w-3 h-3" />

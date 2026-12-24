@@ -520,7 +520,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                   <a
                     href={item.link}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-blue-400 hover:underline flex items-center gap-1"
                   >
                     Read <ExternalLink className="w-3 h-3" />

@@ -1394,7 +1394,7 @@ app.post('/api/auth/logout', authenticateToken, (req, res) => {
     action: 'USER_LOGOUT',
     entityType: 'AUTH',
     entityId: String(req.user?.id || ''),
-    ip: getClientIp(req)
+    ipAddress: getClientIp(req)
   }).catch(() => {});
   res.json({ success: true, message: 'Logged out and session token revoked.' });
 });
@@ -1487,7 +1487,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
       action: 'PASSWORD_RESET',
       entityType: 'AUTH',
       entityId: String(user.id),
-      ip: getClientIp(req)
+      ipAddress: getClientIp(req)
     }).catch(() => {});
     return res.json({ success: true, message: 'Password updated successfully. You can now sign in with your new password.' });
   } catch (err) {
@@ -1519,7 +1519,7 @@ app.post('/api/portfolio/reset', authenticateToken, (req, res) => {
     action: 'PAPER_PORTFOLIO_RESET',
     entityType: 'PORTFOLIO',
     entityId: String(userId),
-    ip: getClientIp(req)
+    ipAddress: getClientIp(req)
   }).catch(() => {});
   res.json({
     success: true,

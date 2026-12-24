@@ -621,10 +621,14 @@ export const IpoView = () => {
                 </div>
                 <div>
                   <span className="text-[10px] text-purple-200/80 block font-sans">Listing Gain</span>
-                  <span className={`font-bold ${selectedIpo.listingPrice >= selectedIpo.maxPrice ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {selectedIpo.listingPrice >= selectedIpo.maxPrice ? '+' : ''}
-                    {(((selectedIpo.listingPrice - selectedIpo.maxPrice) / selectedIpo.maxPrice) * 100).toFixed(2)}%
-                  </span>
+                  {selectedIpo.maxPrice > 0 ? (
+                    <span className={`font-bold ${selectedIpo.listingPrice >= selectedIpo.maxPrice ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {selectedIpo.listingPrice >= selectedIpo.maxPrice ? '+' : ''}
+                      {(((selectedIpo.listingPrice - selectedIpo.maxPrice) / selectedIpo.maxPrice) * 100).toFixed(2)}%
+                    </span>
+                  ) : (
+                    <span className="text-slate-400 font-bold">N/A</span>
+                  )}
                 </div>
                 <div>
                   <span className="text-[10px] text-purple-200/80 block font-sans">

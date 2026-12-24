@@ -810,7 +810,6 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       <CanvasChart
                         candles={candles}
                         chartMode={chartMode}
-                        hoveredCandle={hoveredCandle}
                         setHoveredCandle={setHoveredCandle}
                         showSma20={showSma20}
                         showEma9={showEma9}
