@@ -86,3 +86,22 @@ test('orders flow: executed orders tab displays Contract Note export button', as
   await page.getByRole('button', { name: /executed orders/i }).click();
   await expect(page.getByRole('button', { name: /contract note/i })).toBeVisible({ timeout: 5000 });
 });
+
+test('upgrades flow: strategy backtester, chart drawing toolbar, and CSV import modal', async ({ page }) => {
+  await enterGuestMode(page);
+
+  await page.goto('/#/ai');
+  const runBacktestBtn = page.getByRole('button', { name: /run backtest/i });
+  await expect(runBacktestBtn).toBeVisible({ timeout: 5000 });
+  await runBacktestBtn.click();
+  await expect(page.locator('body')).toContainText(/Sharpe Ratio/i, { timeout: 5000 });
+
+  await page.goto('/#/stocks/RELIANCE');
+  await expect(page.locator('button[title*="trendline"]')).toBeVisible({ timeout: 5000 });
+
+  await page.goto('/#/portfolio');
+  const importCsvBtn = page.getByRole('button', { name: /import csv/i });
+  await expect(importCsvBtn).toBeVisible({ timeout: 5000 });
+  await importCsvBtn.click();
+  await expect(page.getByRole('button', { name: /preview rows/i })).toBeVisible({ timeout: 5000 });
+});

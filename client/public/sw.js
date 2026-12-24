@@ -57,3 +57,32 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
   );
 });
+
+self.addEventListener('push', (event) => {
+  let data = { title: 'FinNexa Alert', body: 'A market alert or order trigger fired.' };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch {
+    // ignore non-JSON push payload
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: './favicon.svg',
+      badge: './favicon.svg',
+      tag: data.tag || 'finnexa-push'
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      if (clients.length > 0) {
+        return clients[0].focus();
+      }
+      return self.clients.openWindow('./');
+    })
+  );
+});

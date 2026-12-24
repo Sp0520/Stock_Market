@@ -7,6 +7,7 @@ import {
   deletePriceAlertApi
 } from '../services/api/alerts.js';
 import { useToast } from '../components/common/ToastProvider.jsx';
+import { notifyBrowser } from '../utils/browserNotify.js';
 
 const ALERTS_STORAGE_KEY = 'finnexa_price_alerts';
 
@@ -185,6 +186,11 @@ export function MarketDataProvider({ enabled = true, children }) {
               `${order.triggerType || 'GTT'} ${order.side} Triggered: ${order.symbol} @ ₹${Number(order.triggeredPrice || order.triggerPrice).toLocaleString('en-IN')}${statusSuffix}`,
               6500
             );
+            notifyBrowser({
+              title: `${order.triggerType || 'GTT'} ${order.side} Triggered: ${order.symbol}`,
+              body: `Executed @ ₹${Number(order.triggeredPrice || order.triggerPrice).toLocaleString('en-IN')}${statusSuffix}`,
+              tag: `trigger-${order.id}`
+            });
           } catch {
             // ignore malformed trigger payload
           }
@@ -214,6 +220,11 @@ export function MarketDataProvider({ enabled = true, children }) {
               `Server Price Alert: ${alert.symbol} hit ₹${Number(alert.triggeredPrice || alert.targetPrice).toLocaleString('en-IN')} (${alert.condition} ₹${Number(alert.targetPrice).toLocaleString('en-IN')})`,
               6500
             );
+            notifyBrowser({
+              title: `Price Alert: ${alert.symbol}`,
+              body: `Hit ₹${Number(alert.triggeredPrice || alert.targetPrice).toLocaleString('en-IN')} (${alert.condition} ₹${Number(alert.targetPrice).toLocaleString('en-IN')})`,
+              tag: `alert-${alert.id}`
+            });
           } catch {
             // ignore malformed price_alert payload
           }

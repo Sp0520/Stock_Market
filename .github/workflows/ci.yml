@@ -93,3 +93,53 @@ jobs:
           STATUS=$?
           kill $SERVER_PID || true
           exit $STATUS
+
+  mysql-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: stock_market_application
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install backend dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run SQL migrations
+        run: npm run migrate
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASS: ci_root_password
+          DB_NAME: stock_market_application
+
+      - name: Run backend tests with MySQL enabled
+        run: npm test
+        env:
+          NODE_ENV: test
+          ENABLE_TEST_DB: "true"
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASS: ci_root_password
+          DB_NAME: stock_market_application
+          JWT_SECRET: ci_mysql_test_jwt_secret_only
