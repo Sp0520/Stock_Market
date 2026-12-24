@@ -91,6 +91,7 @@ const { hydrateTriggersFromDb, registerTriggerExecutor } = require('./services/o
 const { mapWithConcurrency, createCircuitBreaker } = require('./utils/concurrency');
 const triggersRouter = require('./routes/triggers');
 const alertsRouter = require('./routes/alerts');
+const watchlistsRouter = require('./routes/watchlists');
 const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const { createBacktestRouter } = require('./routes/backtest');
@@ -4516,6 +4517,7 @@ app.use('/api/logo', logosRouter);
 // Modular Phase 2 Routers: Trigger/GTT/SL Orders, Price Alerts, Backtest, CSV Import, Tax Report & Admin Audit Logs
 app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);
 app.use('/api/alerts', orderRateLimiter, alertsRouter);
+app.use('/api/watchlists', orderRateLimiter, watchlistsRouter);
 app.use('/api', createBacktestRouter({ stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));

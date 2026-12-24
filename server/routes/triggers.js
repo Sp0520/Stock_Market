@@ -2,6 +2,7 @@ const express = require('express');
 const { authenticateToken } = require('../middleware/authMiddleware');
 const {
   createTriggerOrder,
+  createBracketOrder,
   listTriggerOrders,
   cancelTriggerOrder
 } = require('../services/orderTriggers');
@@ -47,6 +48,40 @@ router.post('/', authenticateToken, async (req, res) => {
       success: true,
       message: `${order.triggerType} ${order.side} trigger placed for ${order.qty} ${order.symbol} @ ₹${order.triggerPrice}${suffix}.`,
       data: order
+    });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/bracket', authenticateToken, async (req, res) => {
+  try {
+    const bracket = createBracketOrder({
+      userId: req.user.id,
+      symbol: req.body.symbol,
+      side: req.body.side || 'SELL',
+      qty: req.body.qty,
+      targetPrice: req.body.targetPrice,
+      stopLossPrice: req.body.stopLossPrice,
+      autoExecute: req.body.autoExecute !== false
+    });
+    await logAuditEvent({
+      userId: req.user.id,
+      action: 'BRACKET_OCO_CREATED',
+      entityType: 'TRIGGER_ORDER',
+      entityId: bracket.ocoGroupId,
+      ipAddress: getClientIp(req),
+      metadata: {
+        symbol: bracket.targetOrder.symbol,
+        targetPrice: bracket.targetOrder.triggerPrice,
+        stopLossPrice: bracket.stopLossOrder.triggerPrice,
+        qty: bracket.targetOrder.qty
+      }
+    });
+    res.status(201).json({
+      success: true,
+      message: `OCO Bracket placed for ${bracket.targetOrder.qty} ${bracket.targetOrder.symbol} (Target ₹${bracket.targetOrder.triggerPrice} / SL ₹${bracket.stopLossOrder.triggerPrice}).`,
+      data: bracket
     });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });

@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const { marketEvents } = require('./marketEngine');
 const { logAuditEvent } = require('./auditService');
 const { upsertTriggerOrderDb, listActiveTriggersDb } = require('./dataRepo');
+const { notifyTriggerOrderFired } = require('./notificationService');
 
 const TRIGGER_TYPES = new Set(['STOP_LOSS', 'TARGET', 'GTT', 'TRAILING_SL']);
 const SIDES = new Set(['BUY', 'SELL']);
@@ -22,6 +23,7 @@ function createTriggerOrder({
   triggerPrice,
   limitPrice = null,
   trailPercent = null,
+  ocoGroupId = null,
   autoExecute = true,
   qty
 }) {
@@ -67,6 +69,7 @@ function createTriggerOrder({
     triggerPrice: Number(numTrigger.toFixed(2)),
     limitPrice: numLimit !== null ? Number(numLimit.toFixed(2)) : null,
     trailPercent: cleanType === 'TRAILING_SL' ? Number(numTrail.toFixed(3)) : null,
+    ocoGroupId: ocoGroupId ? String(ocoGroupId) : null,
     watermarkPrice: null,
     qty: numQty,
     status: 'ACTIVE',
@@ -82,6 +85,57 @@ function createTriggerOrder({
   TRIGGER_STORE.set(id, order);
   upsertTriggerOrderDb(order).catch(() => {});
   return order;
+}
+
+/**
+ * Create a linked One-Cancels-Other (OCO) Bracket pair: Target + Stop-Loss.
+ * When either leg triggers, the sibling leg is automatically cancelled.
+ */
+function createBracketOrder({
+  userId,
+  symbol,
+  side = 'SELL',
+  qty,
+  targetPrice,
+  stopLossPrice,
+  autoExecute = true
+}) {
+  const numTarget = Number(targetPrice);
+  const numSl = Number(stopLossPrice);
+  if (!Number.isFinite(numTarget) || numTarget <= 0 || !Number.isFinite(numSl) || numSl <= 0) {
+    throw new Error('Both targetPrice and stopLossPrice must be positive numbers.');
+  }
+  const cleanSide = String(side || 'SELL').toUpperCase().trim();
+  if (cleanSide === 'SELL' && numTarget <= numSl) {
+    throw new Error('For a SELL bracket, targetPrice must be greater than stopLossPrice.');
+  }
+  if (cleanSide === 'BUY' && numTarget >= numSl) {
+    throw new Error('For a BUY bracket, targetPrice must be less than stopLossPrice.');
+  }
+
+  const ocoGroupId = `OCO_${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const targetOrder = createTriggerOrder({
+    userId,
+    symbol,
+    side: cleanSide,
+    triggerType: 'TARGET',
+    triggerPrice: numTarget,
+    ocoGroupId,
+    autoExecute,
+    qty
+  });
+  const stopLossOrder = createTriggerOrder({
+    userId,
+    symbol,
+    side: cleanSide,
+    triggerType: 'STOP_LOSS',
+    triggerPrice: numSl,
+    ocoGroupId,
+    autoExecute,
+    qty
+  });
+
+  return { ocoGroupId, targetOrder, stopLossOrder };
 }
 
 function listTriggerOrders(userId) {
@@ -121,6 +175,7 @@ async function hydrateTriggersFromDb() {
 
 function emitTriggerUpdate(order) {
   marketEvents.emit('trigger', order);
+  notifyTriggerOrderFired(order).catch(() => {});
   upsertTriggerOrderDb(order).catch(() => {});
   logAuditEvent({
     userId: order.userId,
@@ -189,6 +244,22 @@ function evaluateTriggersAgainstPrices(stocks = []) {
       order.executionStatus = order.autoExecute && triggerExecutor ? 'PENDING_EXECUTION' : 'NOTIFICATION_ONLY';
       triggered.push(order);
 
+      // Cancel any active OCO sibling leg in the same bracket group
+      if (order.ocoGroupId) {
+        for (const sibling of TRIGGER_STORE.values()) {
+          if (
+            sibling.id !== order.id &&
+            sibling.ocoGroupId === order.ocoGroupId &&
+            sibling.status === 'ACTIVE'
+          ) {
+            sibling.status = 'CANCELLED';
+            sibling.cancelledAt = order.triggeredAt;
+            sibling.cancelReason = 'OCO_SIBLING_TRIGGERED';
+            upsertTriggerOrderDb(sibling).catch(() => {});
+          }
+        }
+      }
+
       if (order.autoExecute && triggerExecutor) {
         Promise.resolve()
           .then(() => triggerExecutor(order))
@@ -229,6 +300,7 @@ marketEvents.on('tick', (payload) => {
 
 module.exports = {
   createTriggerOrder,
+  createBracketOrder,
   listTriggerOrders,
   cancelTriggerOrder,
   evaluateTriggersAgainstPrices,

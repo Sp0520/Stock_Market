@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { marketEvents } = require('./marketEngine');
 const { logAuditEvent } = require('./auditService');
+const { notifyPriceAlertFired } = require('./notificationService');
 
 const ALERT_STORE = new Map(); // alertId -> alert
 const CONDITIONS = new Set(['ABOVE', 'BELOW']);
@@ -100,6 +101,7 @@ function evaluatePriceAlertsForQuotes(quotesMap) {
     }).catch(() => {});
 
     marketEvents.emit('price_alert', alert);
+    notifyPriceAlertFired(alert).catch(() => {});
   }
 
   return fired;

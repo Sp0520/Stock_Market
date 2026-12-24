@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Trash2, TrendingUp, TrendingDown, Eye, Plus, Search, Bell } from 'lucide-react';
+import { Trash2, TrendingUp, TrendingDown, Eye, Plus, Search, Bell, FolderPlus, X } from 'lucide-react';
 import { fetchWatchlist, addToWatchlist, removeFromWatchlist, fetchStocksList } from '../../services/api.js';
+import {
+  fetchWatchlistGroupsApi,
+  createWatchlistGroupApi,
+  updateWatchlistGroupApi,
+  deleteWatchlistGroupApi
+} from '../../services/api/watchlists.js';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
 import { useToast } from '../common/ToastProvider.jsx';
@@ -33,6 +39,21 @@ export const WatchlistView = ({ onSelectStock }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [allStocks, setAllStocks] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [activeGroupId, setActiveGroupId] = useState('wl_primary');
+  const [newGroupName, setNewGroupName] = useState('');
+  const [showNewGroupInput, setShowNewGroupInput] = useState(false);
+
+  const loadGroups = async () => {
+    try {
+      const data = await fetchWatchlistGroupsApi();
+      if (Array.isArray(data) && data.length > 0) {
+        setGroups(data);
+      }
+    } catch {
+      // ignore if offline or guest
+    }
+  };
 
   const loadWatchlist = async () => {
     try {
@@ -59,6 +80,7 @@ export const WatchlistView = ({ onSelectStock }) => {
   useEffect(() => {
     loadWatchlist();
     loadAllStocks();
+    loadGroups();
   }, []);
 
   const handleSearchChange = (e) => {
@@ -75,12 +97,47 @@ export const WatchlistView = ({ onSelectStock }) => {
     }
   };
 
+  const activeGroup = groups.find((g) => g.id === activeGroupId);
+  const isCustomGroup = activeGroup && !activeGroup.isDefault;
+
+  const handleCreateGroup = async (e) => {
+    e.preventDefault();
+    const trimmed = newGroupName.trim();
+    if (!trimmed) return;
+    try {
+      const created = await createWatchlistGroupApi(trimmed, []);
+      setGroups((prev) => [...prev, created]);
+      setActiveGroupId(created.id);
+      setNewGroupName('');
+      setShowNewGroupInput(false);
+      toast.success(`Watchlist "${created.name}" created.`);
+    } catch (err) {
+      toast.error(err.message || 'Could not create watchlist');
+    }
+  };
+
+  const handleDeleteGroup = async (groupId) => {
+    try {
+      await deleteWatchlistGroupApi(groupId);
+      setGroups((prev) => prev.filter((g) => g.id !== groupId));
+      setActiveGroupId('wl_primary');
+      toast.success('Watchlist deleted.');
+    } catch (err) {
+      toast.error(err.message || 'Could not delete watchlist');
+    }
+  };
+
   const handleAddStock = async (symbol) => {
     try {
-      await addToWatchlist(symbol);
+      if (isCustomGroup) {
+        const updated = await updateWatchlistGroupApi(activeGroup.id, { addSymbol: symbol });
+        setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+      } else {
+        await addToWatchlist(symbol);
+        await loadWatchlist();
+      }
       setSearchQuery('');
       setSearchResults([]);
-      await loadWatchlist();
     } catch (err) {
       toast.error(err.message || 'Failed to add to watchlist');
     }
@@ -88,12 +145,24 @@ export const WatchlistView = ({ onSelectStock }) => {
 
   const handleRemoveStock = async (symbol) => {
     try {
-      await removeFromWatchlist(symbol);
-      await loadWatchlist();
+      if (isCustomGroup) {
+        const updated = await updateWatchlistGroupApi(activeGroup.id, { removeSymbol: symbol });
+        setGroups((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+      } else {
+        await removeFromWatchlist(symbol);
+        await loadWatchlist();
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to remove from watchlist');
     }
   };
+
+  const displayedWatchlist = isCustomGroup
+    ? (activeGroup.symbols || []).map((sym) => {
+        const found = allStocks.find((s) => s.symbol === sym) || watchlist.find((w) => w.symbol === sym);
+        return found || { symbol: sym, name: sym, price: 0, change: 0, changePercent: 0 };
+      })
+    : watchlist;
 
   if (loading && watchlist.length === 0) {
     return <SkeletonLoader variant="cards" count={6} />;
@@ -155,7 +224,70 @@ export const WatchlistView = ({ onSelectStock }) => {
         </div>
       </div>
 
-      {watchlist.length === 0 ? (
+      {/* Named Watchlist Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(groups.length > 0 ? groups : [{ id: 'wl_primary', name: 'Primary Watchlist', isDefault: true }]).map((grp) => (
+          <div
+            key={grp.id}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+              activeGroupId === grp.id
+                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                : 'bg-white/5 text-slate-400 hover:text-white border-white/10'
+            }`}
+          >
+            <button type="button" onClick={() => setActiveGroupId(grp.id)}>
+              {grp.name}
+            </button>
+            {!grp.isDefault && (
+              <button
+                type="button"
+                title="Delete watchlist"
+                onClick={() => handleDeleteGroup(grp.id)}
+                className="text-slate-400 hover:text-rose-400"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        ))}
+
+        {showNewGroupInput ? (
+          <form onSubmit={handleCreateGroup} className="inline-flex items-center gap-1.5">
+            <input
+              type="text"
+              placeholder="List name..."
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              className="glass-input px-2.5 py-1 text-xs text-white w-32"
+              autoFocus
+            />
+            <button
+              type="submit"
+              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowNewGroupInput(false)}
+              className="p-1 text-slate-400 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNewGroupInput(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
+          >
+            <FolderPlus className="w-3.5 h-3.5 text-cyan-400" />
+            New List
+          </button>
+        )}
+      </div>
+
+      {displayedWatchlist.length === 0 ? (
         <div className="glass-card p-12 text-center text-slate-400 text-xs font-semibold max-w-md mx-auto space-y-4">
           <p>Your watchlist is currently empty.</p>
           <p className="text-[11px] font-normal text-slate-500">
@@ -164,7 +296,7 @@ export const WatchlistView = ({ onSelectStock }) => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {watchlist.map((rawStock) => {
+          {displayedWatchlist.map((rawStock) => {
             const live = getLiveQuote(rawStock.symbol);
             const stock = live
               ? { ...rawStock, price: live.price, change: live.change, changePercent: live.changePercent }
