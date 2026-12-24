@@ -19,8 +19,10 @@ import { loginUser, signupUser, sendAuthOtp } from '../../services/api.js';
 import { requestPasswordResetApi, resetPasswordApi } from '../../services/api/auth.js';
 import { validateLoginInput, validateSignupInput, normalizeIndianMobile } from '../../utils/authValidation.js';
 import { useToast } from '../common/ToastProvider.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 
 export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
+  const { t } = useLanguage();
   const toast = useToast();
   const [isLoginView, setIsLoginView] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
@@ -338,7 +340,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                   isLoginView ? 'bg-[#1b2232] text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Sign In
+                {t('signIn')}
               </button>
               <button
                 type="button"
@@ -347,7 +349,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                   !isLoginView ? 'bg-[#1b2232] text-white' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Open Account
+                {t('openAccount')}
               </button>
             </div>
 
@@ -532,7 +534,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                           }}
                           className="text-[11px] text-blue-400 hover:underline font-medium"
                         >
-                          Forgot password?
+                          {t('forgotPassword')}
                         </button>
                       </div>
                       <div className="relative">

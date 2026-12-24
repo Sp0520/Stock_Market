@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET, ADMIN_EMAIL } = require('../config/env');
-const { isTokenRevoked } = require('../utils/tokenRevocation');
+const { isTokenRevokedPersistent } = require('../utils/tokenRevocation');
 
 const extractBearerToken = (req) => {
   const authHeader = req.headers['authorization'];
@@ -8,12 +8,12 @@ const extractBearerToken = (req) => {
   return authHeader.slice(7).trim() || null;
 };
 
-const authenticateToken = (req, res, next) => {
+const authenticateToken = async (req, res, next) => {
   const token = extractBearerToken(req);
   if (!token) {
     return res.status(401).json({ success: false, message: 'Authorization token required' });
   }
-  if (isTokenRevoked(token)) {
+  if (await isTokenRevokedPersistent(token)) {
     return res.status(401).json({
       success: false,
       code: 'TOKEN_REVOKED',
@@ -34,9 +34,9 @@ const authenticateToken = (req, res, next) => {
   });
 };
 
-const optionalAuthenticateToken = (req, res, next) => {
+const optionalAuthenticateToken = async (req, res, next) => {
   const token = extractBearerToken(req);
-  if (!token || isTokenRevoked(token)) return next();
+  if (!token || (await isTokenRevokedPersistent(token))) return next();
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (!err) {
       req.user = decoded;

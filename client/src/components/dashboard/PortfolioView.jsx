@@ -3,7 +3,13 @@ import {
   TrendingUp, TrendingDown, Wallet, Plus, ArrowUpRight, 
   DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet 
 } from 'lucide-react';
-import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
+import {
+  fetchUnifiedPortfolio,
+  withdrawFunds,
+  createRazorpayDepositOrder,
+  verifyRazorpayDeposit,
+  fetchBankOverview
+} from '../../services/api.js';
 import { resetPaperPortfolioApi } from '../../services/api/auth.js';
 import { redeemMutualFund, redeemSipPlan } from '../../services/api/wealth.js';
 import { fetchTaxReport, fetchPortfolioPerformance } from '../../services/phase2Api.js';
@@ -16,9 +22,19 @@ import { useLanguage } from '../../context/LanguageContext.jsx';
 import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
 import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
-import { Printer, RotateCcw } from 'lucide-react';
+import { Printer, RotateCcw, CreditCard, Smartphone, Landmark, X } from 'lucide-react';
 
-export const PortfolioView = ({ onSelectStock }) => {
+const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
   const { t } = useLanguage();
   const toast = useToast();
   const confirm = useConfirm();
@@ -63,6 +79,12 @@ export const PortfolioView = ({ onSelectStock }) => {
   const [fundAmount, setFundAmount] = useState('');
   const [fundAction, setFundAction] = useState('DEPOSIT');
   const [fundLoading, setFundLoading] = useState(false);
+  const [depositCheckout, setDepositCheckout] = useState(null); // { order, amount }
+  const [payMethod, setPayMethod] = useState('UPI'); // UPI | NETBANKING | CARD
+  const [upiId, setUpiId] = useState('');
+  const [bankChoice, setBankChoice] = useState('HDFC Bank');
+  const [linkedBanks, setLinkedBanks] = useState([]);
+  const [selectedBankId, setSelectedBankId] = useState('');
 
   const loadPortfolioData = async () => {
     try {
@@ -70,6 +92,15 @@ export const PortfolioView = ({ onSelectStock }) => {
       const data = await fetchUnifiedPortfolio();
       setPortfolio(data);
       setError(null);
+      if (localStorage.getItem('authToken')) {
+        fetchBankOverview()
+          .then((b) => {
+            const accs = b?.accounts || [];
+            setLinkedBanks(accs);
+            if (accs[0] && !selectedBankId) setSelectedBankId(accs[0].id);
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       setError(err.message || 'Failed to fetch portfolio details. Are you logged in?');
@@ -80,6 +111,7 @@ export const PortfolioView = ({ onSelectStock }) => {
 
   useEffect(() => {
     loadPortfolioData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleFundSubmit = async (e) => {
@@ -90,19 +122,100 @@ export const PortfolioView = ({ onSelectStock }) => {
       return;
     }
 
+    if (fundAction === 'DEPOSIT') {
+      if (amountNum < 10) {
+        toast.warning("Minimum deposit amount is ₹10.");
+        return;
+      }
+      try {
+        setFundLoading(true);
+        const orderRes = await createRazorpayDepositOrder(amountNum);
+
+        // If real Razorpay keys are configured on Render, open Razorpay Checkout (UPI / Card / NetBanking / Bank)
+        if (orderRes.mode !== 'SANDBOX_SIMULATION') {
+          const loaded = await loadRazorpayScript();
+          if (loaded && window.Razorpay) {
+            const rzp = new window.Razorpay({
+              key: orderRes.keyId,
+              amount: orderRes.order.amount,
+              currency: 'INR',
+              name: 'FinNexa Trading Wallet',
+              description: 'Wallet Deposit (UPI / NetBanking / Card)',
+              order_id: orderRes.order.id,
+              handler: async (response) => {
+                try {
+                  const verifyRes = await verifyRazorpayDeposit({
+                    ...response,
+                    amount: amountNum,
+                    method: 'Razorpay Checkout'
+                  });
+                  toast.success(verifyRes.message || `Deposited ${formatINR(amountNum)} successfully.`);
+                  setFundAmount('');
+                  await loadPortfolioData();
+                } catch (err) {
+                  toast.error(err.message || 'Payment verification failed.');
+                }
+              },
+              theme: { color: '#06b6d4' }
+            });
+            rzp.open();
+            setFundLoading(false);
+            return;
+          }
+        }
+
+        // Open built-in Payment Options modal (UPI / NetBanking / Card)
+        setDepositCheckout({ order: orderRes.order, amount: amountNum });
+      } catch (err) {
+        toast.error(err.message || 'Could not initiate payment checkout.');
+      } finally {
+        setFundLoading(false);
+      }
+      return;
+    }
+
+    // WITHDRAW to selected bank account
     try {
       setFundLoading(true);
-      if (fundAction === 'DEPOSIT') {
-        const res = await addFunds(amountNum, 'UPI/Netbanking');
-        toast.success(res.message);
-      } else {
-        const res = await withdrawFunds(amountNum);
-        toast.success(res.message);
-      }
+      const bank = linkedBanks.find((b) => b.id === selectedBankId) || linkedBanks[0];
+      const res = await withdrawFunds(amountNum, bank?.id || null);
+      toast.success(res.message);
       setFundAmount('');
       await loadPortfolioData();
     } catch (err) {
-      toast.error(err.message || 'Fund transaction failed');
+      toast.error(err.message || 'Withdrawal failed');
+    } finally {
+      setFundLoading(false);
+    }
+  };
+
+  const handleConfirmSandboxDeposit = async () => {
+    if (!depositCheckout) return;
+    if (payMethod === 'UPI' && upiId.trim() && !upiId.includes('@')) {
+      toast.warning('Enter a valid UPI ID (e.g. name@okaxis) or leave blank.');
+      return;
+    }
+    try {
+      setFundLoading(true);
+      const methodLabel =
+        payMethod === 'UPI'
+          ? `UPI${upiId.trim() ? ` (${upiId.trim()})` : ''}`
+          : payMethod === 'NETBANKING'
+          ? `NetBanking (${bankChoice})`
+          : 'Debit / Credit Card';
+      const verifyRes = await verifyRazorpayDeposit({
+        razorpay_order_id: depositCheckout.order.id,
+        razorpay_payment_id: `pay_sbx_${Date.now()}`,
+        razorpay_signature: 'sandbox_verified_sig',
+        amount: depositCheckout.amount,
+        method: methodLabel
+      });
+      toast.success(verifyRes.message || `Added ${formatINR(depositCheckout.amount)} via ${methodLabel}.`);
+      setDepositCheckout(null);
+      setFundAmount('');
+      await loadPortfolioData();
+    } catch (err) {
+      toast.error(err.message || 'Payment verification failed.');
     } finally {
       setFundLoading(false);
     }
@@ -811,8 +924,8 @@ export const PortfolioView = ({ onSelectStock }) => {
                 <label className="text-slate-300 font-semibold">Amount (₹)</label>
                 <input
                   type="number"
-                  min="500"
-                  step="500"
+                  min={fundAction === 'DEPOSIT' ? '10' : '1'}
+                  step="1"
                   required
                   placeholder="Enter amount in ₹"
                   value={fundAmount}
@@ -820,6 +933,23 @@ export const PortfolioView = ({ onSelectStock }) => {
                   className="w-full bg-slate-900 border border-white/10 rounded-xl px-4 py-2 text-xs font-mono font-bold text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
+
+              {fundAction === 'WITHDRAW' && linkedBanks.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="text-slate-300 font-semibold">Withdraw to Bank Account</label>
+                  <select
+                    value={selectedBankId}
+                    onChange={(e) => setSelectedBankId(e.target.value)}
+                    className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    {linkedBanks.map((b) => (
+                      <option key={b.id} value={b.id} className="bg-slate-900">
+                        {b.bankName} ({b.maskedAccount}){b.isPrimary ? ' — Primary' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -830,9 +960,23 @@ export const PortfolioView = ({ onSelectStock }) => {
                     : 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20 text-white'
                 }`}
               >
-                {fundLoading ? 'Processing simulated transaction...' : fundAction === 'DEPOSIT' ? 'Deposit Funds (Simulation)' : 'Withdraw Funds'}
+                {fundLoading
+                  ? 'Opening checkout...'
+                  : fundAction === 'DEPOSIT'
+                  ? 'Choose Payment & Deposit'
+                  : 'Withdraw to Bank'}
               </button>
             </form>
+
+            {setActiveTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('wallet')}
+                className="w-full py-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 text-[11px] font-semibold text-cyan-300 transition-colors"
+              >
+                Manage Bank Accounts &amp; Razorpay →
+              </button>
+            )}
 
             <button
               type="button"
@@ -845,6 +989,116 @@ export const PortfolioView = ({ onSelectStock }) => {
         </div>
 
       </div>
+
+      {/* Deposit Payment Method / Checkout Modal */}
+      {depositCheckout && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !fundLoading && setDepositCheckout(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#111622] border border-slate-700 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-white">Select Payment Method</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Deposit <strong className="text-emerald-400 font-mono">{formatINR(depositCheckout.amount)}</strong> to FinNexa Wallet
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !fundLoading && setDepositCheckout(null)}
+                className="p-1 text-slate-400 hover:text-white rounded"
+                aria-label="Close payment modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-[11px] font-semibold">
+              {[
+                { id: 'UPI', label: 'UPI', Icon: Smartphone },
+                { id: 'NETBANKING', label: 'Bank / NB', Icon: Landmark },
+                { id: 'CARD', label: 'Card', Icon: CreditCard }
+              ].map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPayMethod(id)}
+                  className={`py-2.5 px-2 rounded-xl border flex flex-col items-center gap-1 transition-colors ${
+                    payMethod === id
+                      ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {payMethod === 'UPI' && (
+              <div className="space-y-1.5 text-xs">
+                <label className="text-slate-300 font-medium block">UPI ID (GPay / PhonePe / Paytm)</label>
+                <input
+                  type="text"
+                  placeholder="yourname@okaxis"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+            )}
+
+            {payMethod === 'NETBANKING' && (
+              <div className="space-y-1.5 text-xs">
+                <label className="text-slate-300 font-medium block">Select Bank Account</label>
+                <select
+                  value={bankChoice}
+                  onChange={(e) => setBankChoice(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
+                >
+                  {linkedBanks.map((b) => (
+                    <option key={b.id} value={`${b.bankName} (${b.maskedAccount})`} className="bg-slate-900">
+                      {b.bankName} ({b.maskedAccount})
+                    </option>
+                  ))}
+                  {['HDFC Bank', 'ICICI Bank', 'SBI NetBanking', 'Axis Bank', 'Kotak Mahindra Bank'].map((bk) => (
+                    <option key={bk} value={bk} className="bg-slate-900">{bk}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {payMethod === 'CARD' && (
+              <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+                Sandbox Card Checkout — no real card number required. Set <code className="text-cyan-300">RAZORPAY_KEY_ID</code> &amp; <code className="text-cyan-300">RAZORPAY_KEY_SECRET</code> on Render to launch live Razorpay Card/UPI checkout.
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-1 text-xs">
+              <button
+                type="button"
+                disabled={fundLoading}
+                onClick={() => setDepositCheckout(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={fundLoading}
+                onClick={handleConfirmSandboxDeposit}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+              >
+                {fundLoading ? 'Verifying...' : `Pay ${formatINR(depositCheckout.amount)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mutual Fund Redemption Modal */}
       {redeemTarget && (
