@@ -4,18 +4,21 @@ import {
   DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet 
 } from 'lucide-react';
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
+import { resetPaperPortfolioApi } from '../../services/api/auth.js';
 import { fetchTaxReport, fetchPortfolioPerformance } from '../../services/phase2Api.js';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
+import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
 import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
-import { Printer } from 'lucide-react';
+import { Printer, RotateCcw } from 'lucide-react';
 
 export const PortfolioView = ({ onSelectStock }) => {
   const toast = useToast();
+  const confirm = useConfirm();
   const { getLiveQuote } = useMarketData();
   const [portfolio, setPortfolio] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -96,6 +99,29 @@ export const PortfolioView = ({ onSelectStock }) => {
       toast.error(err.message || 'Fund transaction failed');
     } finally {
       setFundLoading(false);
+    }
+  };
+
+  const handleResetPaperPortfolio = async () => {
+    const ok = await confirm({
+      title: 'Reset Paper Trading Portfolio?',
+      message: 'This resets your simulated cash balance to ₹1,25,000 and restores default starter holdings.',
+      confirmLabel: 'Reset Sandbox',
+      variant: 'danger'
+    });
+    if (!ok) return;
+    try {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        localStorage.removeItem('guestPortfolio');
+        toast.success('Guest sandbox reset to ₹1,25,000.');
+      } else {
+        const res = await resetPaperPortfolioApi();
+        toast.success(res?.message || 'Paper portfolio reset to ₹1,25,000.');
+      }
+      await loadPortfolioData();
+    } catch (err) {
+      toast.error(err.message || 'Unable to reset portfolio.');
     }
   };
 
@@ -730,6 +756,14 @@ export const PortfolioView = ({ onSelectStock }) => {
                 {fundLoading ? 'Processing simulated transaction...' : fundAction === 'DEPOSIT' ? 'Deposit Funds (Simulation)' : 'Withdraw Funds'}
               </button>
             </form>
+
+            <button
+              type="button"
+              onClick={handleResetPaperPortfolio}
+              className="w-full py-2 rounded-lg border border-slate-700 hover:border-amber-500/40 bg-slate-900/60 hover:bg-amber-500/10 text-[11px] font-semibold text-slate-300 hover:text-amber-300 flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Paper Portfolio (₹1.25L)
+            </button>
           </div>
         </div>
 

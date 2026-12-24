@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
 import { LiveTickerStrip } from './components/layout/LiveTickerStrip.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
@@ -14,6 +14,7 @@ import { Sun, Moon } from 'lucide-react';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
 import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
+import { logoutUserApi } from './services/api/auth.js';
 import { formatINR } from './utils/formatters.js';
 
 // Route-level code splitting: load each heavy view chunk only when visited
@@ -89,7 +90,7 @@ function AppShell() {
   }, []);
 
   // Sync URL hash for deep linking, refresh persistence & browser back/forward
-  const navigateTo = (tab, ticker = null) => {
+  const navigateTo = useCallback((tab, ticker = null) => {
     const safeTab = VALID_TABS.has(tab) ? tab : 'dashboard';
     setActiveTabState(safeTab);
     const nextTicker = ticker ? String(ticker).toUpperCase() : selectedStockTicker;
@@ -98,7 +99,7 @@ function AppShell() {
     if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
-  };
+  }, [selectedStockTicker]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -161,7 +162,7 @@ function AppShell() {
     if (!isAdmin && activeTab === 'admin') {
       navigateTo('dashboard');
     }
-  }, [isAdmin, activeTab]);
+  }, [isAdmin, activeTab, navigateTo]);
 
   const loadPortfolio = async () => {
     const token = localStorage.getItem('authToken');
@@ -237,7 +238,12 @@ function AppShell() {
     loadPortfolio();
   };
 
-  const handleLogOut = () => {
+  const handleLogOut = async () => {
+    try {
+      await logoutUserApi();
+    } catch {
+      // proceed with client logout even if server is offline
+    }
     localStorage.removeItem('authToken');
     localStorage.removeItem('currentUser');
     setCurrentUser(null);

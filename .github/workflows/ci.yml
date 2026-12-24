@@ -33,9 +33,9 @@ jobs:
         working-directory: client
         run: npm ci
 
-      - name: Lint frontend
+      - name: Lint frontend (zero warnings enforced)
         working-directory: client
-        run: npm run lint -- --quiet
+        run: npm run lint -- --max-warnings=0
 
       - name: Build React production bundle
         working-directory: client

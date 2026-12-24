@@ -8,7 +8,7 @@ import { fetchMutualFunds, fetchMutualFundDetails, investMutualFund, createSipPl
 import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 
-export const MutualFundsView = ({ onStartSipWithFund }) => {
+export const MutualFundsView = ({ onStartSipWithFund: _onStartSipWithFund }) => {
   const toast = useToast();
   const [funds, setFunds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -18,7 +18,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
   
   // Selected Fund Details Modal
   const [detailFund, setDetailFund] = useState(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [, setLoadingDetail] = useState(false);
 
   // Compare Funds Drawer / Modal
   const [compareList, setCompareList] = useState([]);
@@ -64,6 +64,7 @@ export const MutualFundsView = ({ onStartSipWithFund }) => {
 
   useEffect(() => {
     loadFunds();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCategory, sortBy]);
 
   const handleOpenDetails = async (fund) => {

@@ -1,11 +1,25 @@
 const { IS_PRODUCTION } = require('../config/env');
 
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+  "frame-ancestors 'self'",
+  "object-src 'none'",
+  "base-uri 'self'"
+].join('; ');
+
 function securityHeaders(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Content-Security-Policy', CSP_POLICY);
   res.removeHeader('X-Powered-By');
   if (IS_PRODUCTION) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -28,8 +42,8 @@ function createRateLimiter({ windowMs = 60_000, max = 60, message = 'Too many re
   if (cleanup.unref) cleanup.unref();
 
   return (req, res, next) => {
-    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    const key = forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
+    // Express req.ip safely honors app.set('trust proxy', 1) without trusting raw client headers
+    const key = req.ip || req.socket?.remoteAddress || 'unknown';
     const now = Date.now();
 
     let entry = hits.get(key);

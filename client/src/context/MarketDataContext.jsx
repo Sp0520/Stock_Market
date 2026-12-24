@@ -24,6 +24,7 @@ const MarketDataContext = createContext({
   lastUpdated: null,
   getLiveQuote: () => null,
   alerts: [],
+  liveTriggers: [],
   addAlert: () => {},
   removeAlert: () => {}
 });
@@ -43,6 +44,7 @@ export function MarketDataProvider({ enabled = true, children }) {
   });
 
   const [alerts, setAlerts] = useState(loadStoredAlerts);
+  const [liveTriggers, setLiveTriggers] = useState([]);
   const alertsRef = useRef(alerts);
   alertsRef.current = alerts;
 
@@ -118,7 +120,29 @@ export function MarketDataProvider({ enabled = true, children }) {
 
     let es = null;
     try {
-      es = new EventSource(`${getApiBaseUrl()}/stream/market`);
+      const token = (() => {
+        try {
+          return localStorage.getItem('authToken') || '';
+        } catch {
+          return '';
+        }
+      })();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
+      es = new EventSource(`${getApiBaseUrl()}/stream/market${qs}`);
+
+      es.addEventListener('trigger', (event) => {
+        try {
+          const order = JSON.parse(event.data);
+          if (!order?.id) return;
+          setLiveTriggers((prev) => [order, ...prev.filter((t) => t.id !== order.id)].slice(0, 20));
+          toastRef.current?.success(
+            `${order.triggerType || 'GTT'} ${order.side} Triggered: ${order.symbol} @ ₹${Number(order.triggeredPrice || order.triggerPrice).toLocaleString('en-IN')}`,
+            6500
+          );
+        } catch {
+          // ignore malformed trigger payload
+        }
+      });
 
       es.addEventListener('tick', (event) => {
         try {
@@ -165,10 +189,11 @@ export function MarketDataProvider({ enabled = true, children }) {
       ...state,
       getLiveQuote,
       alerts,
+      liveTriggers,
       addAlert,
       removeAlert
     }),
-    [state, getLiveQuote, alerts, addAlert, removeAlert]
+    [state, getLiveQuote, alerts, liveTriggers, addAlert, removeAlert]
   );
 
   return (

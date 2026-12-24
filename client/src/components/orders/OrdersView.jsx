@@ -32,6 +32,7 @@ export const OrdersView = () => {
 
   useEffect(() => {
     loadTriggers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleCreateTrigger = async (e) => {
@@ -71,8 +72,8 @@ export const OrdersView = () => {
   const [activeTab, setActiveTab] = useState('TRANSACTIONS'); // TRANSACTIONS or ORDERS
   const [transactions, setTransactions] = useState([]);
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [, setLoading] = useState(true);
+  const [, setError] = useState(null);
   
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,6 +149,7 @@ export const OrdersView = () => {
 
   useEffect(() => {
     loadLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const getStatusBadge = (status) => {
@@ -220,7 +222,7 @@ export const OrdersView = () => {
   });
 
   // Filter Order records
-  const filteredOrders = orders.map((o, idx) => {
+  const filteredOrders = orders.map((o) => {
     const isBuy = o.type === 'BUY';
     const amount = o.qty * o.price;
     return {

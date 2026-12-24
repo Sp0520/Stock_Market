@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET, ADMIN_EMAIL } = require('../config/env');
+const { isTokenRevoked } = require('../utils/tokenRevocation');
 
 const extractBearerToken = (req) => {
   const authHeader = req.headers['authorization'];
@@ -12,20 +13,27 @@ const authenticateToken = (req, res, next) => {
   if (!token) {
     return res.status(401).json({ success: false, message: 'Authorization token required' });
   }
+  if (isTokenRevoked(token)) {
+    return res.status(401).json({ success: false, message: 'Session has been logged out. Please sign in again.' });
+  }
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
       return res.status(403).json({ success: false, message: 'Invalid or expired token' });
     }
     req.user = decoded;
+    req.token = token;
     next();
   });
 };
 
 const optionalAuthenticateToken = (req, res, next) => {
   const token = extractBearerToken(req);
-  if (!token) return next();
+  if (!token || isTokenRevoked(token)) return next();
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    if (!err) req.user = decoded;
+    if (!err) {
+      req.user = decoded;
+      req.token = token;
+    }
     next();
   });
 };

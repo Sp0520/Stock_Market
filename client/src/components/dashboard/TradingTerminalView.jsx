@@ -21,282 +21,8 @@ import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { usePriceFlash } from '../../hooks/usePriceFlash.js';
-import { computeSMA, computeEMA, computeRSI, computeBollingerBands, computeMACD } from '../../utils/indicators.js';
-
-// Custom canvas-based candlestick chart component for maximum performance
-const CanvasChart = ({
-  candles = [],
-  chartMode = 'CANDLESTICK',
-  hoveredCandle,
-  setHoveredCandle,
-  showSma20 = false,
-  showEma9 = true,
-  showBb20 = false
-}) => {
-  const canvasRef = React.useRef(null);
-  const containerRef = React.useRef(null);
-  const [mousePos, setMousePos] = React.useState({ x: 0, y: 0 });
-  const [isMouseOver, setIsMouseOver] = React.useState(false);
-
-  React.useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const width = rect.width;
-    const height = rect.height;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.scale(dpr, dpr);
-
-    if (candles.length === 0) return;
-
-    const paddingLeft = 15;
-    const paddingRight = 65;
-    const paddingTop = 25;
-    const paddingBottom = 20;
-
-    const plotWidth = width - paddingLeft - paddingRight;
-    const plotHeight = height - paddingTop - paddingBottom;
-
-    const highs = candles.map(c => c.high);
-    const lows = candles.map(c => c.low);
-    const maxPrice = Math.max(...highs) * 1.002;
-    const minPrice = Math.min(...lows) * 0.998;
-    const priceRange = maxPrice - minPrice || 1;
-
-    const xProj = (index) => paddingLeft + (index / Math.max(1, candles.length - 1)) * plotWidth;
-    const yProj = (price) => paddingTop + plotHeight * (1 - (price - minPrice) / priceRange);
-
-    ctx.clearRect(0, 0, width, height);
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
-    ctx.lineWidth = 1;
-    
-    for (let i = 0; i <= 4; i++) {
-      const p = minPrice + (i / 4) * priceRange;
-      const y = yProj(p);
-      ctx.beginPath();
-      ctx.moveTo(paddingLeft, y);
-      ctx.lineTo(paddingLeft + plotWidth, y);
-      ctx.stroke();
-
-      ctx.fillStyle = '#64748b';
-      ctx.font = '9px JetBrains Mono, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('₹' + p.toFixed(2), paddingLeft + plotWidth + 6, y + 3);
-    }
-
-    const step = Math.floor(candles.length / 5) || 1;
-    for (let i = 0; i < candles.length; i += step) {
-      const x = xProj(i);
-      ctx.beginPath();
-      ctx.moveTo(x, paddingTop);
-      ctx.lineTo(x, paddingTop + plotHeight);
-      ctx.stroke();
-
-      const timeStr = new Date(candles[i].time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      ctx.fillStyle = '#64748b';
-      ctx.font = '8px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(timeStr, x, paddingTop + plotHeight + 12);
-    }
-
-    const maxVolume = Math.max(...candles.map(c => c.volume)) || 1;
-    candles.forEach((c, idx) => {
-      const isUp = c.close >= c.open;
-      const x = xProj(idx);
-      const w = Math.max(1, (plotWidth / candles.length) * 0.6);
-      const volHeight = (c.volume / maxVolume) * (plotHeight * 0.15);
-      const y = paddingTop + plotHeight - volHeight;
-
-      ctx.fillStyle = isUp ? 'rgba(0, 227, 138, 0.12)' : 'rgba(255, 59, 92, 0.12)';
-      ctx.fillRect(x - w / 2, y, w, volHeight);
-    });
-
-    const closes = candles.map((c) => c.close);
-    const drawOverlayLine = (series, stroke) => {
-      ctx.beginPath();
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.6;
-      let started = false;
-      series.forEach((val, idx) => {
-        if (val === null) return;
-        const x = xProj(idx);
-        const y = yProj(val);
-        if (!started) {
-          ctx.moveTo(x, y);
-          started = true;
-        } else {
-          ctx.lineTo(x, y);
-        }
-      });
-      if (started) ctx.stroke();
-    };
-
-    if (showEma9) drawOverlayLine(computeEMA(closes, 9), 'rgba(167, 139, 250, 0.85)');
-    if (showSma20) drawOverlayLine(computeSMA(closes, 20), 'rgba(251, 191, 36, 0.85)');
-    if (showBb20) {
-      const bands = computeBollingerBands(closes, 20, 2);
-      drawOverlayLine(bands.upper, 'rgba(56, 189, 248, 0.55)');
-      drawOverlayLine(bands.lower, 'rgba(56, 189, 248, 0.55)');
-    }
-
-    if (chartMode === 'CANDLESTICK') {
-      candles.forEach((c, idx) => {
-        const isUp = c.close >= c.open;
-        const x = xProj(idx);
-        const yOpen = yProj(c.open);
-        const yClose = yProj(c.close);
-        const yHigh = yProj(c.high);
-        const yLow = yProj(c.low);
-        const color = isUp ? '#00e38a' : '#ff3b5c';
-        const bodyWidth = Math.max(2, (plotWidth / candles.length) * 0.7);
-
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x, yHigh);
-        ctx.lineTo(x, yLow);
-        ctx.stroke();
-
-        ctx.fillStyle = color;
-        const bodyHeight = Math.max(1.5, Math.abs(yClose - yOpen));
-        ctx.fillRect(x - bodyWidth / 2, Math.min(yOpen, yClose), bodyWidth, bodyHeight);
-      });
-    } else if (chartMode === 'AREA') {
-      ctx.beginPath();
-      ctx.moveTo(xProj(0), yProj(candles[0].close));
-      for (let i = 1; i < candles.length; i++) {
-        ctx.lineTo(xProj(i), yProj(candles[i].close));
-      }
-      
-      ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = 2.2;
-      ctx.stroke();
-
-      ctx.lineTo(xProj(candles.length - 1), paddingTop + plotHeight);
-      ctx.lineTo(xProj(0), paddingTop + plotHeight);
-      ctx.closePath();
-
-      const grad = ctx.createLinearGradient(0, paddingTop, 0, paddingTop + plotHeight);
-      grad.addColorStop(0, 'rgba(34, 211, 238, 0.25)');
-      grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
-      ctx.fillStyle = grad;
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(xProj(0), yProj(candles[0].close));
-      for (let i = 1; i < candles.length; i++) {
-        ctx.lineTo(xProj(i), yProj(candles[i].close));
-      }
-      ctx.strokeStyle = '#7c5cfc';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    const hoverIdx = Math.round(((mousePos.x - paddingLeft) / plotWidth) * (candles.length - 1));
-    if (isMouseOver && hoverIdx >= 0 && hoverIdx < candles.length) {
-      const hoverCandle = candles[hoverIdx];
-      const x = xProj(hoverIdx);
-      const y = yProj(hoverCandle.close);
-
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1;
-
-      ctx.beginPath();
-      ctx.moveTo(x, paddingTop);
-      ctx.lineTo(x, paddingTop + plotHeight);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(paddingLeft, y);
-      ctx.lineTo(paddingLeft + plotWidth, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.fillStyle = '#22d3ee';
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#05070d';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-
-      ctx.fillStyle = '#22d3ee';
-      ctx.fillRect(paddingLeft + plotWidth + 2, y - 8, 62, 16);
-      ctx.fillStyle = '#05070d';
-      ctx.font = 'bold 8.5px JetBrains Mono, monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText('₹' + hoverCandle.close.toFixed(2), paddingLeft + plotWidth + 5, y + 3);
-
-      const timeStr = new Date(hoverCandle.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(x - 22, paddingTop + plotHeight + 17, 44, 13);
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 8px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(timeStr, x, paddingTop + plotHeight + 26);
-    }
-  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20]);
-
-  const updateHoverAtPoint = (clientX, clientY) => {
-    const canvas = canvasRef.current;
-    if (!canvas || !candles.length) return;
-
-    const rect = canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-
-    setMousePos({ x, y });
-    setIsMouseOver(true);
-
-    const paddingLeft = 15;
-    const paddingRight = 65;
-    const plotWidth = Math.max(1, rect.width - paddingLeft - paddingRight);
-    const hoverIdx = Math.round(((x - paddingLeft) / plotWidth) * Math.max(1, candles.length - 1));
-
-    if (hoverIdx >= 0 && hoverIdx < candles.length) {
-      setHoveredCandle(candles[hoverIdx]);
-    } else {
-      setHoveredCandle(null);
-    }
-  };
-
-  const handleMouseMove = (e) => {
-    updateHoverAtPoint(e.clientX, e.clientY);
-  };
-
-  const handleTouchScrub = (e) => {
-    const touch = e.touches?.[0];
-    if (!touch) return;
-    updateHoverAtPoint(touch.clientX, touch.clientY);
-  };
-
-  const handleMouseLeave = () => {
-    setIsMouseOver(false);
-    setHoveredCandle(null);
-  };
-
-  return (
-    <div className="flex-1 w-full h-full relative">
-      <canvas
-        ref={canvasRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        onTouchStart={handleTouchScrub}
-        onTouchMove={handleTouchScrub}
-        onTouchEnd={handleMouseLeave}
-        className="w-full h-full cursor-crosshair block touch-none"
-      />
-    </div>
-  );
-};
+import { computeRSI, computeMACD } from '../../utils/indicators.js';
+import { CanvasChart } from './CanvasChart.jsx';
 
 export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
   const toast = useToast();
@@ -470,7 +196,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     }
   };
 
-  const loadChartData = async (symbol, tf, isSilent = false) => {
+  const loadChartData = async (symbol, tf) => {
     try {
       const chart = await fetchStockChart(symbol, tf);
       setCandles(chart);
@@ -482,17 +208,20 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   // Run initial triggers
   useEffect(() => {
     loadInitialData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     setHoveredCandle(null);
     loadStockData(selectedSymbol, false);
-    loadChartData(selectedSymbol, timeframe, false);
+    loadChartData(selectedSymbol, timeframe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSymbol]);
 
   useEffect(() => {
     setHoveredCandle(null);
-    loadChartData(selectedSymbol, timeframe, false);
+    loadChartData(selectedSymbol, timeframe);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe]);
 
   // Live polling every 4 seconds

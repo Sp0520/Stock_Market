@@ -16,7 +16,7 @@ export const SipView = () => {
   const confirm = useConfirm();
   const [sipPlans, setSipPlans] = useState([]);
   const [mutualFunds, setMutualFunds] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('PLANS'); // PLANS, CALCULATOR, HISTORY
 
   // Create SIP Modal
@@ -26,7 +26,7 @@ export const SipView = () => {
   const [frequency, setFrequency] = useState('MONTHLY');
   const [sipDay, setSipDay] = useState(10);
   const [durationMonths, setDurationMonths] = useState(36);
-  const [expectedReturn, setExpectedReturn] = useState(12.0);
+  const [expectedReturn] = useState(12.0);
   const [createLoading, setCreateLoading] = useState(false);
 
   // Modify SIP Modal
@@ -65,6 +65,7 @@ export const SipView = () => {
 
   useEffect(() => {
     loadSipData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleStatusChange = async (planId, newStatus) => {

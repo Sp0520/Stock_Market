@@ -6,7 +6,7 @@ export const NewsView = () => {
   const [news, setNews] = useState([]);
   const [corporateActions, setCorporateActions] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [_error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('ALL'); // ALL, STOCKS, IPOS, MUTUAL_FUNDS, ACTIONS
   const [searchQuery, setSearchQuery] = useState('');
 

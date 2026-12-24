@@ -24,7 +24,17 @@ export const TRANSLATIONS = {
     nav_portfolio: 'Portfolio',
     nav_orders: 'Orders',
     nav_more: 'More',
-    nav_home: 'Home'
+    nav_home: 'Home',
+    buy: 'Buy',
+    sell: 'Sell',
+    watchlist: 'Watchlist',
+    notifications: 'Notifications',
+    forgotPassword: 'Forgot password?',
+    resetPaper: 'Reset Paper Portfolio',
+    holdings: 'Holdings',
+    availableCash: 'Available Cash',
+    totalNetWorth: 'Total Net Worth',
+    exportCsv: 'Export CSV'
   },
   hi: {
     quickJump: 'खोजें / जाएँ',
@@ -47,7 +57,17 @@ export const TRANSLATIONS = {
     nav_portfolio: 'पोर्टफोलियो',
     nav_orders: 'ऑर्डर',
     nav_more: 'अधिक',
-    nav_home: 'होम'
+    nav_home: 'होम',
+    buy: 'खरीदें',
+    sell: 'बेचें',
+    watchlist: 'वॉचलिस्ट',
+    notifications: 'सूचनाएँ',
+    forgotPassword: 'पासवर्ड भूल गए?',
+    resetPaper: 'पेपर पोर्टफोलियो रीसेट करें',
+    holdings: 'होल्डिंग्स',
+    availableCash: 'उपलब्ध नकद',
+    totalNetWorth: 'कुल संपत्ति',
+    exportCsv: 'CSV निर्यात करें'
   },
   gu: {
     quickJump: 'શોધો / જાઓ',
@@ -70,7 +90,17 @@ export const TRANSLATIONS = {
     nav_portfolio: 'પોર્ટફોલિયો',
     nav_orders: 'ઓર્ડર',
     nav_more: 'વધુ',
-    nav_home: 'હોમ'
+    nav_home: 'હોમ',
+    buy: 'ખરીદો',
+    sell: 'વેચો',
+    watchlist: 'વોચલિસ્ટ',
+    notifications: 'સૂચનાઓ',
+    forgotPassword: 'પાસવર્ડ ભૂલી ગયા?',
+    resetPaper: 'પેપર પોર્ટફોલિયો રીસેટ કરો',
+    holdings: 'હોલ્ડિંગ્સ',
+    availableCash: 'ઉપલબ્ધ રોકડ',
+    totalNetWorth: 'કુલ સંપત્તિ',
+    exportCsv: 'CSV નિકાસ કરો'
   }
 };
 

@@ -94,8 +94,8 @@ export const AdminView = ({ currentUser, onOpenPersonalDashboard, onResetPersona
   const [showAnnModal, setShowAnnModal] = useState(false);
   const [annTitle, setAnnTitle] = useState('');
   const [annMsg, setAnnMsg] = useState('');
-  const [annCat, setAnnCat] = useState('MARKET_ALERT');
-  const [annSev, setAnnSev] = useState('INFO');
+  const [annCat] = useState('MARKET_ALERT');
+  const [annSev] = useState('INFO');
 
   const loadAdminData = async () => {
     try {

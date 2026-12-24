@@ -9,7 +9,7 @@ const dbPort = parseInt(process.env.DB_PORT || '3306', 10);
 
 console.log(`📡 Connecting to MySQL database at ${dbHost}:${dbPort}/${dbName} with user ${dbUser}...`);
 
-const pool = mysql.createPool({
+const poolOptions = {
   host: dbHost,
   user: dbUser,
   password: dbPass,
@@ -20,10 +20,26 @@ const pool = mysql.createPool({
   queueLimit: 0,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0
-});
+};
+
+if (String(process.env.DB_SSL || '').toLowerCase() === 'true') {
+  poolOptions.ssl = {
+    rejectUnauthorized: String(process.env.DB_SSL_REJECT_UNAUTHORIZED || 'true').toLowerCase() !== 'false'
+  };
+}
+
+const pool = mysql.createPool(poolOptions);
 
 // Convert pool to promise-based functions
 const promisePool = pool.promise();
+
+promisePool.closePool = async () => {
+  try {
+    await promisePool.end();
+  } catch {
+    // ignore close errors during shutdown
+  }
+};
 
 // Verify connection
 promisePool.getConnection()

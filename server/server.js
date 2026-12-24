@@ -76,6 +76,9 @@ const {
 } = require('./services/dataRepo');
 const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
+const { gzipCompression } = require('./middleware/compression');
+const { revokeToken } = require('./utils/tokenRevocation');
+const { mapWithConcurrency, createCircuitBreaker } = require('./utils/concurrency');
 const triggersRouter = require('./routes/triggers');
 const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
@@ -143,9 +146,13 @@ const ALL_STOCKS_MAP = new Map(ALL_STOCKS_DIRECTORY.map(s => [s.symbol.toUpperCa
 
 const app = express();
 
-// Security headers, request-ID observability & hardened CORS configuration
+// Trust first reverse proxy hop (Render / Apache / Nginx) so req.ip is accurate
+app.set('trust proxy', 1);
+
+// Security headers, request-ID observability, gzip compression & hardened CORS
 app.use(securityHeaders);
 app.use(requestObservability);
+app.use(gzipCompression());
 app.use(cors({
   origin: (origin, callback) => {
     // Allow non-browser / same-origin requests or explicitly allowlisted origins
@@ -175,10 +182,21 @@ const orderRateLimiter = createRateLimiter({
   max: 60,
   message: 'Order rate limit reached. Please slow down.'
 });
+const apiRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 300,
+  message: 'Too many API requests. Please slow down.'
+});
 
+app.use('/api/', (req, res, next) => {
+  if (req.path === '/health' || req.path.startsWith('/stream/')) return next();
+  return apiRateLimiter(req, res, next);
+});
 app.use('/api/auth/login', authRateLimiter);
 app.use('/api/auth/signup', authRateLimiter);
 app.use('/api/auth/send-otp', otpRateLimiter);
+app.use('/api/auth/forgot-password', otpRateLimiter);
+app.use('/api/auth/reset-password', authRateLimiter);
 
 // Health Check & Market Status Endpoints
 app.get('/api/health', async (req, res) => {
@@ -236,6 +254,37 @@ app.get('/api/stream/market', (req, res) => {
   const onTick = (payload) => sendPayload(payload);
   marketEvents.on('tick', onTick);
 
+  // Resolve optional authenticated user from query token for private trigger notifications
+  let streamUserId = null;
+  const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
+  if (queryToken) {
+    try {
+      const decoded = jwt.verify(queryToken, JWT_SECRET);
+      streamUserId = decoded?.id ?? null;
+    } catch {
+      streamUserId = null;
+    }
+  }
+
+  const onTrigger = (order) => {
+    if (!streamUserId || !order || String(order.userId) !== String(streamUserId)) return;
+    try {
+      res.write(`event: trigger\ndata: ${JSON.stringify({
+        id: order.id,
+        symbol: order.symbol,
+        side: order.side,
+        triggerType: order.triggerType,
+        triggerPrice: order.triggerPrice,
+        triggeredPrice: order.triggeredPrice,
+        qty: order.qty,
+        triggeredAt: order.triggeredAt
+      })}\n\n`);
+    } catch {
+      // ignore closed socket
+    }
+  };
+  marketEvents.on('trigger', onTrigger);
+
   const heartbeat = setInterval(() => {
     try {
       res.write(': keepalive\n\n');
@@ -248,6 +297,7 @@ app.get('/api/stream/market', (req, res) => {
   req.on('close', () => {
     clearInterval(heartbeat);
     marketEvents.off('tick', onTick);
+    marketEvents.off('trigger', onTrigger);
   });
 });
 
@@ -556,11 +606,15 @@ function cleanTickerSymbol(symbol) {
   return ticker;
 }
 
-// Live Prices Cache
+// Live Prices Cache & Yahoo Finance circuit breaker
 const livePricesCache = {};
+const yahooCircuitBreaker = createCircuitBreaker({ failureThreshold: 6, cooldownMs: 45_000 });
 
 // Fetch live price from Yahoo Finance
 async function fetchYahooPrice(ticker) {
+  if (!yahooCircuitBreaker.canAttempt()) {
+    return livePricesCache[ticker.toUpperCase()] || null;
+  }
   const cleaned = cleanTickerSymbol(ticker);
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(cleaned)}?range=1d&interval=1m`;
   try {
@@ -572,6 +626,7 @@ async function fetchYahooPrice(ticker) {
     });
     if (!res.ok) throw new Error(`Yahoo Finance returned status ${res.status}`);
     const json = await res.json();
+    yahooCircuitBreaker.recordSuccess();
     if (json && json.chart && json.chart.result && json.chart.result[0]) {
       const result = json.chart.result[0];
       const meta = result.meta || {};
@@ -617,6 +672,7 @@ async function fetchYahooPrice(ticker) {
       return stockData;
     }
   } catch (err) {
+    yahooCircuitBreaker.recordFailure();
     console.warn(`⚠️ Live price lookup failed for ${ticker}:`, err.message);
   }
   
@@ -624,7 +680,7 @@ async function fetchYahooPrice(ticker) {
   return livePricesCache[ticker.toUpperCase()] || null;
 }
 
-// Background task to refresh top stocks prices
+// Background task to refresh top stocks prices with bounded concurrency
 async function refreshStockCache() {
   const defaultSymbols = [
     'RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 
@@ -632,10 +688,9 @@ async function refreshStockCache() {
     'HAL', 'BEL', 'ITC', 'TATAMOTORS', 'IRCTC',
     'ONGC', 'ADANIENT', 'NTPC', 'POWERGRID', 'SUNPHARMA', 'MARUTI'
   ];
-  for (const sym of defaultSymbols) {
+  await mapWithConcurrency(defaultSymbols, 4, async (sym) => {
     const data = await fetchYahooPrice(sym);
     if (!data) {
-      // populate with mock fallback matching stocksData.js
       const localStock = STOCKS_DATABASE.find(s => s.symbol === sym);
       if (localStock) {
         livePricesCache[sym] = {
@@ -655,9 +710,7 @@ async function refreshStockCache() {
         };
       }
     }
-    // Small delay to prevent hitting Yahoo rates
-    await new Promise(r => setTimeout(r, 100));
-  }
+  });
 }
 
 // Check if Indian market is open (Mon-Fri, 9:15 AM - 3:30 PM IST)
@@ -681,9 +734,10 @@ function getMarketStatus() {
 }
 
 // Start background cache updates (skipped during automated tests)
+let stockRefreshTimer = null;
 if (NODE_ENV !== 'test') {
   refreshStockCache();
-  const stockRefreshTimer = setInterval(refreshStockCache, 60000); // refresh every 1 minute
+  stockRefreshTimer = setInterval(refreshStockCache, 60000); // refresh every 1 minute
   if (stockRefreshTimer.unref) stockRefreshTimer.unref();
 }
 
@@ -755,12 +809,24 @@ const getSmtpTransporter = () => {
 
 const deliverOtp = async ({ email, mobile, otp, purpose }) => {
   const deliveredChannels = [];
-  const subject = `Your FinNexa ${purpose === 'SIGNUP' ? 'Registration' : 'Login'} OTP: ${otp}`;
+  const purposeLabel =
+    purpose === 'SIGNUP'
+      ? 'Registration'
+      : purpose === 'PASSWORD_RESET'
+        ? 'Password Reset'
+        : 'Login';
+  const actionLabel =
+    purpose === 'SIGNUP'
+      ? 'account registration'
+      : purpose === 'PASSWORD_RESET'
+        ? 'password reset'
+        : 'secure login';
+  const subject = `Your FinNexa ${purposeLabel} OTP: ${otp}`;
   const textBody = `Your FinNexa 6-digit verification OTP is ${otp}. Valid for 5 minutes. Never share this code with anyone.`;
   const htmlBody = `
     <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#0b1021;color:#f8fafc;border-radius:16px;border:1px solid #1e293b;">
       <h2 style="margin:0 0 8px;color:#38bdf8;">FinNexa Security Verification</h2>
-      <p style="margin:0 0 16px;color:#cbd5e1;font-size:14px;">Use the 6-digit OTP below to complete your ${purpose === 'SIGNUP' ? 'account registration' : 'secure login'}:</p>
+      <p style="margin:0 0 16px;color:#cbd5e1;font-size:14px;">Use the 6-digit OTP below to complete your ${actionLabel}:</p>
       <div style="font-size:28px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;background:#020617;border:1px solid #38bdf8;border-radius:12px;color:#ffffff;margin-bottom:16px;">${otp}</div>
       <p style="margin:0;color:#94a3b8;font-size:12px;">This code expires in 5 minutes. Never share your OTP with anyone.</p>
     </div>
@@ -1321,6 +1387,147 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
   });
 });
 
+app.post('/api/auth/logout', authenticateToken, (req, res) => {
+  revokeToken(req.token, req.user?.exp);
+  logAuditEvent({
+    userId: req.user?.id,
+    action: 'USER_LOGOUT',
+    entityType: 'AUTH',
+    entityId: String(req.user?.id || ''),
+    ip: getClientIp(req)
+  }).catch(() => {});
+  res.json({ success: true, message: 'Logged out and session token revoked.' });
+});
+
+app.post('/api/auth/forgot-password', async (req, res) => {
+  const parsed = parseLoginIdentifier(req.body?.email || req.body?.identifier);
+  if (!parsed.valid) {
+    return res.status(400).json({
+      success: false,
+      message: 'Enter a valid email address or 10-digit Indian mobile number.'
+    });
+  }
+  try {
+    if (isAdminIdentifier(parsed.value)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin password must be rotated via environment variables (ADMIN_PASSWORD).'
+      });
+    }
+    const user = await findRegisteredUserByIdentifier(parsed.type, parsed.value);
+    if (!user) {
+      return res.json({
+        success: true,
+        message: 'If an account matches this identifier, a 6-digit reset OTP has been sent.'
+      });
+    }
+    const challenge = createOtpChallenge('PASSWORD_RESET', parsed.value);
+    if (challenge.cooldown) {
+      return res.status(429).json({
+        success: false,
+        message: `Please wait ${challenge.waitSec}s before requesting another reset OTP.`
+      });
+    }
+    const delivery = await deliverOtp({
+      email: user.email,
+      mobile: user.mobile,
+      otp: challenge.otp,
+      purpose: 'PASSWORD_RESET'
+    });
+    return res.json({
+      success: true,
+      message: 'If an account matches this identifier, a 6-digit reset OTP has been sent.',
+      deliveryMode: delivery.liveDelivered ? 'LIVE' : 'SIMULATED',
+      ...(!delivery.liveDelivered && !IS_PRODUCTION ? { demoOtp: challenge.otp } : {})
+    });
+  } catch (err) {
+    logger.error('Forgot password error', { message: err?.message });
+    return res.status(500).json({ success: false, message: 'Failed to process password reset request.' });
+  }
+});
+
+app.post('/api/auth/reset-password', async (req, res) => {
+  const parsed = parseLoginIdentifier(req.body?.email || req.body?.identifier);
+  const otp = String(req.body?.otp || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+  const confirmPassword = String(req.body?.confirmPassword || '');
+
+  if (!parsed.valid) {
+    return res.status(400).json({ success: false, message: 'Enter a valid email address or mobile number.' });
+  }
+  if (isAdminIdentifier(parsed.value)) {
+    return res.status(403).json({ success: false, message: 'Admin password cannot be reset via API.' });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ success: false, message: 'New password must be at least 6 characters long.' });
+  }
+  if (confirmPassword && newPassword !== confirmPassword) {
+    return res.status(400).json({ success: false, message: 'Passwords do not match.' });
+  }
+
+  const otpCheck = verifyOtpChallenge('PASSWORD_RESET', parsed.value, otp);
+  if (!otpCheck.ok) {
+    return res.status(400).json({ success: false, message: otpCheck.message });
+  }
+
+  try {
+    const user = await findRegisteredUserByIdentifier(parsed.type, parsed.value);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Account not found.' });
+    }
+    const newHash = bcrypt.hashSync(newPassword, 10);
+    user.password = newHash;
+    try {
+      await db.query('UPDATE users SET password = ? WHERE id = ?', [newHash, user.id]);
+    } catch (dbErr) {
+      logger.debug('Password reset DB update skipped (using in-memory)', { reason: dbErr.message });
+    }
+    logAuditEvent({
+      userId: user.id,
+      action: 'PASSWORD_RESET',
+      entityType: 'AUTH',
+      entityId: String(user.id),
+      ip: getClientIp(req)
+    }).catch(() => {});
+    return res.json({ success: true, message: 'Password updated successfully. You can now sign in with your new password.' });
+  } catch (err) {
+    logger.error('Reset password error', { message: err?.message });
+    return res.status(500).json({ success: false, message: 'Failed to reset password.' });
+  }
+});
+
+// Paper-trading sandbox reset for regular authenticated users
+app.post('/api/portfolio/reset', authenticateToken, (req, res) => {
+  const userId = parseInt(req.user.id, 10);
+  if (isAdminUserId(userId)) {
+    return res.status(400).json({ success: false, message: 'Use /api/admin/personal/reset for the admin sandbox.' });
+  }
+  const fresh = createDefaultSessionData(userId, 125000.00);
+  const existing = getUserSessionData(userId);
+  fresh.firstname = existing.firstname;
+  fresh.lastname = existing.lastname;
+  fresh.email = existing.email;
+  fresh.password = existing.password;
+  fresh.mobile = existing.mobile;
+  fresh.pan = existing.pan;
+  fresh.address = existing.address;
+  const idx = IN_MEMORY_USERS.findIndex(u => u.id === userId);
+  if (idx >= 0) IN_MEMORY_USERS[idx] = fresh;
+  else IN_MEMORY_USERS.push(fresh);
+  logAuditEvent({
+    userId,
+    action: 'PAPER_PORTFOLIO_RESET',
+    entityType: 'PORTFOLIO',
+    entityId: String(userId),
+    ip: getClientIp(req)
+  }).catch(() => {});
+  res.json({
+    success: true,
+    message: 'Paper trading portfolio reset to ₹1,25,000.',
+    availableBalance: fresh.availableBalance
+  });
+});
+
 // === INDICES ===
 app.get('/api/indices', async (req, res) => {
   const indexMappings = [
@@ -1494,6 +1701,7 @@ app.get('/api/stocks/directory', async (req, res) => {
 
   const enrichedPage = pageItems.map(mergeStockWithCache);
 
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
   res.json({
     success: true,
     total,
@@ -3564,6 +3772,7 @@ app.get('/api/fno/underlyings', async (req, res) => {
       };
     })
   );
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
   res.json({ success: true, data: enriched });
 });
 
@@ -4214,7 +4423,7 @@ if (require.main === module) {
     logger.error('Unhandled Rejection caught by server safety handler', { message: reason?.message || String(reason) });
   });
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     logger.info(`Indian Stock Market Trading Server listening on 0.0.0.0:${PORT}`, {
       env: NODE_ENV,
       version: APP_VERSION
@@ -4222,6 +4431,20 @@ if (require.main === module) {
     // Best-effort idempotent schema sync (safe no-op if DB is offline)
     ensureExtendedSchema().catch(() => {});
   });
+
+  const gracefulShutdown = (signal) => {
+    logger.info(`Received ${signal}, shutting down gracefully...`);
+    if (stockRefreshTimer) clearInterval(stockRefreshTimer);
+    server.close(async () => {
+      await db.closePool();
+      process.exit(0);
+    });
+    const forceExit = setTimeout(() => process.exit(1), 10_000);
+    if (forceExit.unref) forceExit.unref();
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 module.exports = app;

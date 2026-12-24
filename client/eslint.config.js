@@ -25,11 +25,17 @@ export default [
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
       'no-unused-vars': ['warn', {
-        argsIgnorePattern: '^_',
+        argsIgnorePattern: '^_|^Icon$',
         varsIgnorePattern: '^[A-Z_]',
         caughtErrors: 'none'
       }],
       'no-empty': ['warn', { allowEmptyCatch: true }]
+    }
+  },
+  {
+    files: ['src/context/**/*.jsx', 'src/components/common/ToastProvider.jsx', 'src/components/common/ConfirmModal.jsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off'
     }
   },
   {

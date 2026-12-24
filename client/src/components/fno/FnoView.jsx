@@ -120,6 +120,7 @@ export const FnoView = ({ onOrderExecuted }) => {
     if (selectedExpiry) {
       loadChain(selectedSymbol, selectedExpiry, false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedExpiry]);
 
   // Live refresh every 6 seconds

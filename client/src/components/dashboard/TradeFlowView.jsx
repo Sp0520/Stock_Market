@@ -108,6 +108,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
   // Initial load
   useEffect(() => {
     loadDashboardData(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStock, timeframe]);
 
   // Live polling every 4 seconds
@@ -116,6 +117,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
       loadDashboardData(true);
     }, 4000);
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStock, timeframe, portfolio]);
 
   const handleQuickTrade = async (type) => {

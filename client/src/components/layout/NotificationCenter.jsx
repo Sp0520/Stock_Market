@@ -17,7 +17,7 @@ const loadReadIds = () => {
 };
 
 export function NotificationCenter({ onNavigate }) {
-  const { alerts } = useMarketData();
+  const { alerts, liveTriggers } = useMarketData();
   const [open, setOpen] = useState(false);
   const [announcements, setAnnouncements] = useState([]);
   const [triggers, setTriggers] = useState([]);
@@ -49,6 +49,14 @@ export function NotificationCenter({ onNavigate }) {
   }, []);
 
   const triggeredAlerts = (alerts || []).filter((a) => a.triggered);
+  const mergedTriggers = [];
+  const seenTriggerIds = new Set();
+  for (const t of [...(liveTriggers || []), ...(triggers || [])]) {
+    if (t?.id && !seenTriggerIds.has(t.id)) {
+      seenTriggerIds.add(t.id);
+      mergedTriggers.push(t);
+    }
+  }
 
   const items = [
     ...triggeredAlerts.map((a) => ({
@@ -58,7 +66,7 @@ export function NotificationCenter({ onNavigate }) {
       body: `Crossed ${a.condition === 'ABOVE' ? '≥' : '≤'} ${formatINR(a.targetPrice)} (hit ${formatINR(a.triggeredPrice || a.targetPrice)})`,
       targetTab: 'watchlist'
     })),
-    ...triggers.map((t) => ({
+    ...mergedTriggers.map((t) => ({
       id: `trg_${t.id}`,
       kind: 'TRIGGER',
       title: `${t.triggerType} ${t.side}: ${t.symbol}`,

@@ -16,6 +16,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { loginUser, signupUser, sendAuthOtp } from '../../services/api.js';
+import { requestPasswordResetApi, resetPasswordApi } from '../../services/api/auth.js';
 import { validateLoginInput, validateSignupInput, normalizeIndianMobile } from '../../utils/authValidation.js';
 import { useToast } from '../common/ToastProvider.jsx';
 
@@ -32,6 +33,12 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showForgotMode, setShowForgotMode] = useState(false);
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotDemoOtp, setForgotDemoOtp] = useState(null);
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
 
   const [signupData, setSignupData] = useState({
     firstname: '',
@@ -56,6 +63,60 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
     setOtpInfo(null);
     setResendCooldown(0);
     setErrorMessage(null);
+    setShowForgotMode(false);
+    setForgotOtpSent(false);
+    setForgotOtp('');
+    setForgotDemoOtp(null);
+    setForgotNewPassword('');
+    setForgotConfirmPassword('');
+  };
+
+  const handleForgotPasswordSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    const id = loginEmail.trim();
+    if (!id) {
+      setErrorMessage('Enter your registered email address or 10-digit mobile number.');
+      return;
+    }
+    setLoading(true);
+    try {
+      if (!forgotOtpSent) {
+        const res = await requestPasswordResetApi(id);
+        setForgotOtpSent(true);
+        setForgotDemoOtp(res?.demoOtp || null);
+        setResendCooldown(20);
+        toast.info(res?.message || 'Password reset OTP sent.');
+      } else {
+        if (!/^\d{6}$/.test(forgotOtp.trim())) {
+          setErrorMessage('Enter the 6-digit verification OTP.');
+          setLoading(false);
+          return;
+        }
+        if (forgotNewPassword.length < 6) {
+          setErrorMessage('New password must be at least 6 characters long.');
+          setLoading(false);
+          return;
+        }
+        if (forgotNewPassword !== forgotConfirmPassword) {
+          setErrorMessage('Passwords do not match.');
+          setLoading(false);
+          return;
+        }
+        const res = await resetPasswordApi({
+          identifier: id,
+          otp: forgotOtp.trim(),
+          newPassword: forgotNewPassword,
+          confirmPassword: forgotConfirmPassword
+        });
+        toast.success(res?.message || 'Password updated! Please sign in.');
+        resetOtpState();
+      }
+    } catch (err) {
+      setErrorMessage(err.message || 'Password reset failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const requestLoginOtp = async () => {
@@ -308,6 +369,92 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
             )}
 
             {isLoginView ? (
+              showForgotMode ? (
+                <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 text-xs">
+                  <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-200 text-xs space-y-1">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <KeyRound className="w-3.5 h-3.5 text-blue-400" />
+                      Reset your FinNexa password
+                    </div>
+                    {forgotDemoOtp && (
+                      <div className="font-mono text-amber-300 bg-[#0b0e14] px-2.5 py-1.5 rounded border border-amber-500/25">
+                        Reset OTP: <span className="font-bold text-sm tracking-widest">{forgotDemoOtp}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-slate-300 font-medium block">Registered Email or 10-Digit Mobile</label>
+                    <input
+                      type="text"
+                      required
+                      disabled={forgotOtpSent}
+                      placeholder="name@domain.com or 9876543210"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+
+                  {forgotOtpSent && (
+                    <>
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium block">6-Digit Reset OTP</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          required
+                          placeholder="000000"
+                          value={forgotOtp}
+                          onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          className={`${inputClass} text-center font-mono tracking-[0.4em] text-base font-bold`}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium block">New Password</label>
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          placeholder="At least 6 characters"
+                          value={forgotNewPassword}
+                          onChange={(e) => setForgotNewPassword(e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-slate-300 font-medium block">Confirm New Password</label>
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          placeholder="Re-enter new password"
+                          value={forgotConfirmPassword}
+                          onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                          className={inputClass}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition-colors disabled:opacity-60"
+                  >
+                    {loading ? 'Processing...' : forgotOtpSent ? 'Reset Password' : 'Send Reset OTP'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={resetOtpState}
+                    className="w-full text-center text-[11px] text-slate-400 hover:text-white underline"
+                  >
+                    Back to Sign In
+                  </button>
+                </form>
+              ) : (
               <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
                 {otpStep ? (
                   <div className="space-y-3.5">
@@ -379,7 +526,10 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                         <label className="text-slate-300 font-medium">Password</label>
                         <button
                           type="button"
-                          onClick={() => toast.info('Password recovery is simulated in sandbox mode. Please register a new account if needed.')}
+                          onClick={() => {
+                            setErrorMessage(null);
+                            setShowForgotMode(true);
+                          }}
                           className="text-[11px] text-blue-400 hover:underline font-medium"
                         >
                           Forgot password?
@@ -423,6 +573,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
                   )}
                 </button>
               </form>
+              )
             ) : (
               <form onSubmit={handleSignupSubmit} className="space-y-3 text-xs">
                 {otpStep ? (

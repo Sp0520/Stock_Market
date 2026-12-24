@@ -57,7 +57,7 @@ export const FinanceHubNavbar = ({
   const [moreOpen, setMoreOpen] = useState(false);
   const [stockSearchResults, setStockSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
-  const [liveIndices, setLiveIndices] = useState([]);
+  const [, setLiveIndices] = useState([]);
 
   const searchInputRef = useRef(null);
   const desktopSearchRef = useRef(null);

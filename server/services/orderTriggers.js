@@ -103,6 +103,7 @@ function evaluateTriggersAgainstPrices(stocks = []) {
       order.triggeredAt = new Date().toISOString();
       order.triggeredPrice = Number(ltp.toFixed(2));
       triggered.push(order);
+      marketEvents.emit('trigger', order);
       logAuditEvent({
         userId: order.userId,
         action: 'TRIGGER_EXECUTED',

@@ -1,4 +1,4 @@
-// End-to-end smoke test guarding all 16 FinNexa routes against runtime crashes & ErrorBoundary.
+// End-to-end smoke & critical flow tests guarding FinNexa routes.
 // Usage: npx playwright install chromium && npx playwright test
 import { test, expect } from '@playwright/test';
 
@@ -36,9 +36,30 @@ test('all 16 routes render without ErrorBoundary or uncaught errors', async ({ p
 
   for (const route of ROUTES) {
     await page.goto(`/${route}`);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(450);
     await expect(page.locator('body')).not.toContainText('Something went wrong in this view');
   }
 
   expect(consoleErrors).toEqual([]);
+});
+
+test('critical user flows: Ctrl+K quick jump, terminal chart, and portfolio reset button', async ({ page }) => {
+  await page.goto('/');
+  const guestBtn = page.getByRole('button', { name: /guest/i }).first();
+  if (await guestBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await guestBtn.click();
+  }
+
+  // Open Command Palette via Ctrl+K and close via Escape
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('input[placeholder*="Search"]')).toBeVisible({ timeout: 3000 });
+  await page.keyboard.press('Escape');
+
+  // Trading Terminal renders interactive canvas chart
+  await page.goto('/#/stocks/RELIANCE');
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 5000 });
+
+  // Portfolio view renders reset sandbox control
+  await page.goto('/#/portfolio');
+  await expect(page.getByRole('button', { name: /reset paper portfolio/i })).toBeVisible({ timeout: 5000 });
 });

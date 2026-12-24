@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finnexa-shell-v3';
+const CACHE_NAME = 'finnexa-shell-v4';
 const APP_SHELL = ['./', './index.html', './favicon.svg', './manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -27,6 +27,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Cache-first for Vite content-hashed static bundles under /assets/
+  if (url.pathname.includes('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first for HTML shell & navigation
   event.respondWith(
     fetch(request)
       .then((response) => {
