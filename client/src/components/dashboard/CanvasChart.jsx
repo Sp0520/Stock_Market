@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, MousePointer, Minus, TrendingUp, Trash2 } from 'lucide-react';
 import { computeSMA, computeEMA, computeBollingerBands } from '../../utils/indicators.js';
 
 /**
@@ -8,15 +8,20 @@ import { computeSMA, computeEMA, computeBollingerBands } from '../../utils/indic
  * - Wheel zoom & drag-to-pan across historical candles
  * - Live latest-price line & crosshair scrubbing (mouse + touch)
  * - EMA(9), SMA(20), and Bollinger Bands(20, 2) overlays
+ * - Interactive Horizontal Line & Trendline drawing tools persisted per symbol
+ * - Optional normalized symbol comparison overlay
  */
 export function CanvasChart({
   candles = [],
+  symbol = 'DEFAULT',
   chartMode = 'CANDLESTICK',
   setHoveredCandle,
   showSma20 = false,
   showEma9 = true,
   showBb20 = false,
-  tradeMarkers = []
+  tradeMarkers = [],
+  compareCandles = [],
+  compareSymbol = ''
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -26,6 +31,29 @@ export function CanvasChart({
   // Viewport slice [startOffset, visibleCount] relative to candles array
   const [viewWindow, setViewWindow] = useState({ count: 0, endIdx: 0 });
   const dragRef = useRef({ active: false, startX: 0, startEndIdx: 0 });
+  const [drawMode, setDrawMode] = useState('CURSOR'); // 'CURSOR' | 'HLINE' | 'TRENDLINE'
+  const [pendingPoint, setPendingPoint] = useState(null);
+  const [drawings, setDrawings] = useState([]);
+
+  // Load persisted drawings per symbol
+  useEffect(() => {
+    setPendingPoint(null);
+    try {
+      const saved = JSON.parse(localStorage.getItem(`finnexa_chart_drawings_${symbol}`) || '[]');
+      setDrawings(Array.isArray(saved) ? saved : []);
+    } catch {
+      setDrawings([]);
+    }
+  }, [symbol]);
+
+  const persistDrawings = (next) => {
+    setDrawings(next);
+    try {
+      localStorage.setItem(`finnexa_chart_drawings_${symbol}`, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   // Reset viewport when full candle series changes significantly (new stock/timeframe)
   useEffect(() => {
@@ -265,6 +293,89 @@ export function CanvasChart({
       });
     }
 
+    // Optional normalized comparison overlay
+    if (Array.isArray(compareCandles) && compareCandles.length >= 2 && visible.length >= 2) {
+      const compSlice = compareCandles.slice(safeStart, safeEnd);
+      if (compSlice.length >= 2) {
+        const baseStock = visible[0].close || 1;
+        const baseComp = compSlice[0].close || 1;
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        compSlice.forEach((c, idx) => {
+          const normalizedPrice = baseStock * (c.close / baseComp);
+          const x = xProj(idx);
+          const y = yProj(normalizedPrice);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (compareSymbol) {
+          ctx.fillStyle = '#f59e0b';
+          ctx.font = 'bold 9px JetBrains Mono, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`vs ${compareSymbol}`, paddingLeft + 6, paddingTop + 12);
+        }
+        ctx.restore();
+      }
+    }
+
+    // User-drawn Horizontal Lines & Trendlines
+    if (drawings.length > 0 || pendingPoint) {
+      ctx.save();
+      for (const d of drawings) {
+        if (d.type === 'HLINE' && Number.isFinite(d.price)) {
+          const hy = yProj(d.price);
+          if (hy >= paddingTop && hy <= paddingTop + plotHeight) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.25;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(paddingLeft, hy);
+            ctx.lineTo(paddingLeft + plotWidth, hy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(paddingLeft + plotWidth + 2, hy - 8, 64, 15);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 8.5px JetBrains Mono, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('₹' + d.price.toFixed(1), paddingLeft + plotWidth + 5, hy + 2.5);
+          }
+        } else if (d.type === 'TRENDLINE' && d.p1 && d.p2) {
+          const x1 = xProj(d.p1.index - safeStart);
+          const y1 = yProj(d.p1.price);
+          const x2 = xProj(d.p2.index - safeStart);
+          const y2 = yProj(d.p2.price);
+          ctx.strokeStyle = '#a855f7';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          for (const [px, py] of [[x1, y1], [x2, y2]]) {
+            ctx.fillStyle = '#c084fc';
+            ctx.beginPath();
+            ctx.arc(px, py, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      if (pendingPoint) {
+        const px = xProj(pendingPoint.index - safeStart);
+        const py = yProj(pendingPoint.price);
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // Crosshair + hover badge
     const hoverIdx = Math.round(((mousePos.x - paddingLeft) / plotWidth) * Math.max(1, visible.length - 1));
     if (isMouseOver && !dragRef.current.active && hoverIdx >= 0 && hoverIdx < visible.length) {
@@ -308,7 +419,7 @@ export function CanvasChart({
       ctx.textAlign = 'center';
       ctx.fillText(timeStr, x, paddingTop + plotHeight + 22);
     }
-  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20, safeStart, safeEnd, sizeTick, tradeMarkers]);
+  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20, safeStart, safeEnd, sizeTick, tradeMarkers, drawings, pendingPoint, compareCandles, compareSymbol]);
 
   const zoomBy = (deltaFactor) => {
     if (total <= 12) return;
@@ -348,6 +459,44 @@ export function CanvasChart({
   };
 
   const handleMouseDown = (e) => {
+    const canvas = canvasRef.current;
+    if (drawMode !== 'CURSOR' && canvas && total > 0) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const paddingLeft = 15;
+      const paddingRight = 68;
+      const paddingTop = 22;
+      const paddingBottom = 26;
+      const plotWidth = Math.max(1, rect.width - paddingLeft - paddingRight);
+      const plotHeight = Math.max(1, rect.height - paddingTop - paddingBottom);
+      const visible = candles.slice(safeStart, safeEnd);
+      const highs = visible.map((c) => c.high);
+      const lows = visible.map((c) => c.low);
+      const maxPrice = Math.max(...highs) * 1.002;
+      const minPrice = Math.min(...lows) * 0.998;
+      const priceRange = maxPrice - minPrice || 1;
+      const price = minPrice + (1 - Math.min(1, Math.max(0, (y - paddingTop) / plotHeight))) * priceRange;
+      const relIdx = Math.round(((x - paddingLeft) / plotWidth) * Math.max(1, visible.length - 1));
+      const absIdx = Math.min(total - 1, Math.max(0, safeStart + relIdx));
+
+      if (drawMode === 'HLINE') {
+        persistDrawings([...drawings, { id: `d_${Date.now()}`, type: 'HLINE', price: Number(price.toFixed(2)) }]);
+        setDrawMode('CURSOR');
+      } else if (drawMode === 'TRENDLINE') {
+        if (!pendingPoint) {
+          setPendingPoint({ index: absIdx, price: Number(price.toFixed(2)) });
+        } else {
+          persistDrawings([
+            ...drawings,
+            { id: `d_${Date.now()}`, type: 'TRENDLINE', p1: pendingPoint, p2: { index: absIdx, price: Number(price.toFixed(2)) } }
+          ]);
+          setPendingPoint(null);
+          setDrawMode('CURSOR');
+        }
+      }
+      return;
+    }
     if (total <= 12) return;
     dragRef.current = { active: true, startX: e.clientX, startEndIdx: safeEnd };
   };
@@ -380,7 +529,42 @@ export function CanvasChart({
   return (
     <div ref={containerRef} className="flex-1 w-full h-full relative select-none">
       {total > 12 && (
-        <div className="absolute top-2 right-20 z-10 flex items-center gap-1 bg-[#0b0e14]/80 border border-slate-800 rounded-md p-0.5 backdrop-blur-sm">
+        <div className="absolute top-2 right-20 z-10 flex items-center gap-1 bg-[#0b0e14]/85 border border-slate-800 rounded-md p-0.5 backdrop-blur-sm">
+          <button
+            type="button"
+            title="Crosshair cursor"
+            onClick={() => { setDrawMode('CURSOR'); setPendingPoint(null); }}
+            className={`p-1 rounded ${drawMode === 'CURSOR' ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+          >
+            <MousePointer className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            title="Draw horizontal support/resistance line"
+            onClick={() => { setDrawMode(drawMode === 'HLINE' ? 'CURSOR' : 'HLINE'); setPendingPoint(null); }}
+            className={`p-1 rounded ${drawMode === 'HLINE' ? 'bg-sky-500/25 text-sky-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+          >
+            <Minus className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            title="Draw trendline (click 2 points)"
+            onClick={() => { setDrawMode(drawMode === 'TRENDLINE' ? 'CURSOR' : 'TRENDLINE'); setPendingPoint(null); }}
+            className={`p-1 rounded ${drawMode === 'TRENDLINE' ? 'bg-purple-500/25 text-purple-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+          >
+            <TrendingUp className="w-3 h-3" />
+          </button>
+          {drawings.length > 0 && (
+            <button
+              type="button"
+              title="Clear all drawings"
+              onClick={() => { persistDrawings([]); setPendingPoint(null); }}
+              className="p-1 text-rose-400 hover:text-rose-300 rounded hover:bg-slate-800"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          )}
+          <span className="w-px h-3 bg-slate-700 mx-0.5" />
           <button
             type="button"
             title="Zoom in"

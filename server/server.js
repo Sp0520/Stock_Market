@@ -90,8 +90,11 @@ const { issueSseTicket, consumeSseTicket } = require('./utils/sseTickets');
 const { hydrateTriggersFromDb, registerTriggerExecutor } = require('./services/orderTriggers');
 const { mapWithConcurrency, createCircuitBreaker } = require('./utils/concurrency');
 const triggersRouter = require('./routes/triggers');
+const alertsRouter = require('./routes/alerts');
 const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
+const { createBacktestRouter } = require('./routes/backtest');
+const { createPortfolioImportRouter } = require('./routes/portfolioImport');
 const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
 const createNewsRouter = require('./routes/news');
@@ -306,6 +309,24 @@ app.get('/api/stream/market', async (req, res) => {
   };
   marketEvents.on('sip_executed', onSipExecuted);
 
+  const onPriceAlert = (alert) => {
+    if (!streamUserId || !alert || String(alert.userId) !== String(streamUserId)) return;
+    try {
+      res.write(`event: price_alert\ndata: ${JSON.stringify({
+        id: alert.id,
+        symbol: alert.symbol,
+        condition: alert.condition,
+        targetPrice: alert.targetPrice,
+        triggeredPrice: alert.triggeredPrice,
+        note: alert.note,
+        triggeredAt: alert.triggeredAt
+      })}\n\n`);
+    } catch {
+      // ignore closed socket
+    }
+  };
+  marketEvents.on('price_alert', onPriceAlert);
+
   const heartbeat = setInterval(() => {
     try {
       res.write(': keepalive\n\n');
@@ -320,6 +341,7 @@ app.get('/api/stream/market', async (req, res) => {
     marketEvents.off('tick', onTick);
     marketEvents.off('trigger', onTrigger);
     marketEvents.off('sip_executed', onSipExecuted);
+    marketEvents.off('price_alert', onPriceAlert);
   });
 });
 
@@ -4491,8 +4513,11 @@ app.use(express.static(clientDistPath));
 // Same-origin cached stock logo proxy (SSRF-safe allowlist, bypasses browser ad-blockers)
 app.use('/api/logo', logosRouter);
 
-// Modular Phase 2 Routers: Trigger/GTT/SL Orders, Tax Report & Admin Audit Logs
+// Modular Phase 2 Routers: Trigger/GTT/SL Orders, Price Alerts, Backtest, CSV Import, Tax Report & Admin Audit Logs
 app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);
+app.use('/api/alerts', orderRateLimiter, alertsRouter);
+app.use('/api', createBacktestRouter({ stocksDatabase: STOCKS_DATABASE }));
+app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 
 // 404 handler for unknown API routes & centralized error handler

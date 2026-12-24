@@ -19,3 +19,12 @@ export const redeemSipPlan = async (planId) => {
   });
   return handleApiResponse(res);
 };
+
+export const importPortfolioCsvApi = async ({ csv, holdings, dryRun = false }) => {
+  const res = await fetch(`${getApiBaseUrl()}/portfolio/import`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ csv, holdings, dryRun })
+  });
+  return handleApiResponse(res);
+};

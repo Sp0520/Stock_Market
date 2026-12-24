@@ -20,6 +20,7 @@ import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
+import { CsvImportModal } from './CsvImportModal.jsx';
 import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
 import { Printer, RotateCcw, CreditCard, Smartphone, Landmark, X } from 'lucide-react';
@@ -50,6 +51,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
   const [redeemTarget, setRedeemTarget] = useState(null); // MF holding being redeemed
   const [redeemAmount, setRedeemAmount] = useState('');
   const [redeemBusy, setRedeemBusy] = useState(false);
+  const [showCsvImport, setShowCsvImport] = useState(false);
 
   const loadPerfData = async () => {
     try {
@@ -467,9 +469,18 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                 <span className="text-xs font-bold text-white uppercase tracking-wider font-mono flex items-center gap-2">
                   <Layers className="w-3.5 h-3.5 text-cyan-400" /> Indian Stock Holdings ({stockMetrics.holdings.length})
                 </span>
-                <span className="text-xs text-slate-400 font-mono">
-                  Valuation: <strong className="text-white">{formatINR(stockMetrics.current)}</strong>
-                </span>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowCsvImport(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30"
+                  >
+                    <FileSpreadsheet className="w-3 h-3" /> Import CSV
+                  </button>
+                  <span className="text-xs text-slate-400 font-mono">
+                    Valuation: <strong className="text-white">{formatINR(stockMetrics.current)}</strong>
+                  </span>
+                </div>
               </div>
 
               {stockMetrics.holdings.length === 0 ? (
@@ -1222,6 +1233,13 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
           </div>
         </div>
       )}
+
+      <CsvImportModal
+        open={showCsvImport}
+        onClose={() => setShowCsvImport(false)}
+        onImported={loadPortfolioData}
+        toast={toast}
+      />
 
     </div>
   );

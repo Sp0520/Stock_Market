@@ -1,6 +1,11 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { getApiBaseUrl } from '../services/api.js';
 import { createSseTicketApi } from '../services/api/auth.js';
+import {
+  fetchPriceAlertsApi,
+  createPriceAlertApi,
+  deletePriceAlertApi
+} from '../services/api/alerts.js';
 import { useToast } from '../components/common/ToastProvider.jsx';
 
 const ALERTS_STORAGE_KEY = 'finnexa_price_alerts';
@@ -76,6 +81,18 @@ export function MarketDataProvider({ enabled = true, children }) {
         createdAt: new Date().toISOString()
       };
       persistAlerts([alert, ...alertsRef.current]);
+
+      if (localStorage.getItem('authToken')) {
+        createPriceAlertApi({ symbol: sym, condition: cond, targetPrice: price })
+          .then((serverAlert) => {
+            if (!serverAlert?.id) return;
+            persistAlerts([
+              serverAlert,
+              ...alertsRef.current.filter((a) => a.id !== alert.id && a.id !== serverAlert.id)
+            ]);
+          })
+          .catch(() => {});
+      }
       return alert;
     },
     [persistAlerts]
@@ -84,9 +101,26 @@ export function MarketDataProvider({ enabled = true, children }) {
   const removeAlert = useCallback(
     (id) => {
       persistAlerts(alertsRef.current.filter((a) => a.id !== id));
+      if (localStorage.getItem('authToken')) {
+        deletePriceAlertApi(id).catch(() => {});
+      }
     },
     [persistAlerts]
   );
+
+  // Sync server-side price alerts when authenticated
+  useEffect(() => {
+    if (!enabled || !localStorage.getItem('authToken')) return;
+    fetchPriceAlertsApi()
+      .then((serverAlerts) => {
+        if (Array.isArray(serverAlerts) && serverAlerts.length > 0) {
+          const serverIds = new Set(serverAlerts.map((a) => a.id));
+          const localOnly = alertsRef.current.filter((a) => !serverIds.has(a.id));
+          persistAlerts([...serverAlerts, ...localOnly]);
+        }
+      })
+      .catch(() => {});
+  }, [enabled, persistAlerts]);
 
   // Evaluate active price alerts whenever a new tick map arrives
   const evaluateAlerts = useCallback(
@@ -170,6 +204,21 @@ export function MarketDataProvider({ enabled = true, children }) {
           }
         });
 
+        es.addEventListener('price_alert', (event) => {
+          try {
+            const alert = JSON.parse(event.data);
+            if (!alert?.id) return;
+            const next = alertsRef.current.map((a) => (a.id === alert.id ? { ...a, ...alert } : a));
+            persistAlerts(next);
+            toastRef.current?.warning(
+              `Server Price Alert: ${alert.symbol} hit ₹${Number(alert.triggeredPrice || alert.targetPrice).toLocaleString('en-IN')} (${alert.condition} ₹${Number(alert.targetPrice).toLocaleString('en-IN')})`,
+              6500
+            );
+          } catch {
+            // ignore malformed price_alert payload
+          }
+        });
+
         es.addEventListener('tick', (event) => {
           try {
             const payload = JSON.parse(event.data);
@@ -207,7 +256,7 @@ export function MarketDataProvider({ enabled = true, children }) {
       cancelled = true;
       if (es) es.close();
     };
-  }, [enabled, evaluateAlerts]);
+  }, [enabled, evaluateAlerts, persistAlerts]);
 
   const getLiveQuote = useCallback(
     (symbol) => state.stocksMap[normalizeSym(symbol)] || null,
