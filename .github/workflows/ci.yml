@@ -19,9 +19,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
 
       - name: Install backend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run automated backend & security tests
         run: npm test
@@ -64,7 +67,7 @@ jobs:
           node-version: 22
 
       - name: Install backend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Download built client dist
         uses: actions/download-artifact@v4
@@ -121,7 +124,7 @@ jobs:
           cache: npm
 
       - name: Install backend dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Run SQL migrations
         run: npm run migrate

@@ -27,7 +27,7 @@ WORKDIR /var/www/html
 
 # Install backend production dependencies first for better layer caching
 COPY package*.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # Copy application sources (filtered by .dockerignore)
 COPY . /var/www/html/
