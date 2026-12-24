@@ -35,9 +35,7 @@ test('Phase 14 modular routers, frontend API modules, and architecture doc exist
   for (const rel of [
     'server/routes/news.js',
     'server/routes/fno.js',
-    'server/routes/broker.js',
     'client/src/services/api/news.js',
-    'client/src/services/api/broker.js',
     'docs/ARCHITECTURE.md'
   ]) {
     assert.equal(fs.existsSync(path.join(ROOT, rel)), true, `Missing ${rel}`);
@@ -46,11 +44,9 @@ test('Phase 14 modular routers, frontend API modules, and architecture doc exist
   const serverSrc = fs.readFileSync(path.join(ROOT, 'server/server.js'), 'utf8');
   assert.match(serverSrc, /createNewsRouter/);
   assert.match(serverSrc, /createFnoRouter/);
-  assert.match(serverSrc, /createBrokerRouter/);
 
   const apiIndex = fs.readFileSync(path.join(ROOT, 'client/src/services/api/index.js'), 'utf8');
   assert.match(apiIndex, /'\.\/news\.js'/);
-  assert.match(apiIndex, /'\.\/broker\.js'/);
 });
 
 test('Phase 14 news, F&O, and broker endpoints respond cleanly', async () => {
@@ -74,19 +70,6 @@ test('Phase 14 news, F&O, and broker endpoints respond cleanly', async () => {
     const chain = await reqJson(base, '/api/fno/chain?symbol=NIFTY');
     assert.equal(chain.status, 200);
     assert.ok(chain.json.data && Array.isArray(chain.json.data.chain));
-
-    const brokers = await reqJson(base, '/api/broker/supported');
-    assert.equal(brokers.status, 200);
-    const ids = brokers.json.data.map((b) => b.id);
-    for (const id of ['DHAN', 'UPSTOX', 'ZERODHA', 'ANGELONE']) {
-      assert.ok(ids.includes(id), `Expected supported broker ${id}`);
-    }
-
-    const feed = await reqJson(base, '/api/broker/feed/status');
-    assert.equal(feed.status, 200);
-    assert.ok(feed.json.supportedBrokers.includes('DHAN'));
-    assert.ok(feed.json.supportedBrokers.includes('UPSTOX'));
-    assert.ok(feed.json.supportedBrokers.includes('ZERODHA'));
   } finally {
     server.close();
   }

@@ -63,12 +63,8 @@ test('ingestBrokerTicks broadcasts BROKER_LIVE tick onto marketEvents', () => {
   assert.equal(getBrokerFeedStatus().mode, 'BROKER_LIVE');
 });
 
-test('GET /api/broker/feed/status returns supported brokers and feed state', async () => {
+test('GET /api/broker/feed/status returns 404 after live broker API removal', async () => {
   disconnectBrokerFeed();
   const res = await fetch(`${baseUrl}/api/broker/feed/status`);
-  assert.equal(res.status, 200);
-  const json = await res.json();
-  assert.equal(json.success, true);
-  assert.deepEqual(json.supportedBrokers, ['DHAN', 'UPSTOX', 'ZERODHA']);
-  assert.equal(json.mode, 'SIMULATED_FALLBACK');
+  assert.equal(res.status, 404);
 });

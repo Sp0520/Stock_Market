@@ -32,10 +32,6 @@ const {
   getFallbackSpotPrice
 } = require('./services/fnoEngine');
 const {
-  SUPPORTED_BROKERS,
-  fetchBrokerFunds,
-  fetchBrokerHoldings,
-  placeBrokerOrder,
   createRazorpayOrder,
   verifyRazorpaySignature,
   getRazorpayOrder,
@@ -82,7 +78,6 @@ const {
 const { hydrateUserExtendedDataFromDb } = require('./services/portfolioHydrator');
 const { computePortfolioXirr } = require('./services/xirrService');
 const { processDueSipsFromDb } = require('./services/sipScheduler');
-const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const { gzipCompression } = require('./middleware/compression');
 const { revokeToken, isTokenRevokedPersistent } = require('./utils/tokenRevocation');
@@ -100,7 +95,6 @@ const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
 const createNewsRouter = require('./routes/news');
 const createFnoRouter = require('./routes/fno');
-const createBrokerRouter = require('./routes/broker');
 const { createChallenge: createOtpChallenge, verifyChallengePersistent: verifyOtpChallengePersistent } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
@@ -4491,21 +4485,6 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
     availableBalance: user.availableBalance
   });
 });
-
-// ============================================================
-// 10. REAL BROKER API CONNECT (modular router)
-// ============================================================
-app.use('/api', createBrokerRouter({
-  getUserSessionData,
-  orderRateLimiter,
-  supportedBrokers: SUPPORTED_BROKERS,
-  fetchBrokerFunds,
-  fetchBrokerHoldings,
-  placeBrokerOrder,
-  encryptObject,
-  decryptObject,
-  getBrokerFeedStatus
-}));
 
 // === SERVE STATIC REACT FRONTEND FOR RENDER DEPLOYMENT ===
 const clientDistPath = path.join(__dirname, '../client/dist');
