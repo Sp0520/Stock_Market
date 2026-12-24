@@ -132,7 +132,11 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
         const guestData = JSON.parse(storedGuest);
         
         const totalCost = quickQty * currentPrice;
-        const charges = 20.00 + (totalCost * 0.001); // flat 20 + 0.1% STT
+        const brokerage = Math.min(20, totalCost * 0.0003);
+        const stt = totalCost * 0.001;
+        const charges = parseFloat((brokerage + stt + (brokerage * 0.18)).toFixed(2));
+        const bareSym = selectedStock.replace(/\.NS$|\.BO$/i, '');
+        const matchHolding = (h) => h.symbol === selectedStock || h.symbol?.replace(/\.NS$|\.BO$/i, '') === bareSym;
 
         if (type === 'BUY') {
           if (guestData.profile.availableBalance < (totalCost + charges)) {
@@ -141,9 +145,9 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
             return;
           }
           // Deduct balance
-          guestData.profile.availableBalance -= (totalCost + charges);
+          guestData.profile.availableBalance = parseFloat((guestData.profile.availableBalance - (totalCost + charges)).toFixed(2));
           // Add holding
-          const holdingIndex = guestData.holdings.findIndex(h => h.symbol === selectedStock);
+          const holdingIndex = guestData.holdings.findIndex(matchHolding);
           if (holdingIndex >= 0) {
             const h = guestData.holdings[holdingIndex];
             const oldTotalCost = h.qty * h.avgPrice;
@@ -169,14 +173,14 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
           }
         } else {
           // SELL
-          const holdingIndex = guestData.holdings.findIndex(h => h.symbol === selectedStock);
+          const holdingIndex = guestData.holdings.findIndex(matchHolding);
           if (holdingIndex < 0 || guestData.holdings[holdingIndex].qty < quickQty) {
             toast.error("Insufficient shares to sell in Sandbox!");
             setOrderLoading(false);
             return;
           }
           const h = guestData.holdings[holdingIndex];
-          guestData.profile.availableBalance += (totalCost - charges);
+          guestData.profile.availableBalance = parseFloat((guestData.profile.availableBalance + Math.max(0, totalCost - charges)).toFixed(2));
           h.qty -= quickQty;
           if (h.qty === 0) {
             guestData.holdings.splice(holdingIndex, 1);
@@ -215,7 +219,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
         setPortfolio(guestData);
         setOrderLoading(false);
         toast.success(`Sandbox Order Executed: ${type} ${quickQty} shares of ${selectedStock}`);
-        if (onOrderExecuted) onOrderExecuted();
+        if (onOrderExecuted) onOrderExecuted({ updatedBalance: guestData.profile.availableBalance });
       }, 500);
 
       return;

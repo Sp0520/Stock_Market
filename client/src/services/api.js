@@ -434,10 +434,7 @@ export const placeOrder = async (symbol, type, orderCategory, qty, price) => {
       headers: getHeaders(),
       body: JSON.stringify({ symbol, type, orderCategory, qty: numQty, price: numPrice })
     });
-    const json = await res.json();
-    if (!res.ok || json.success === false) {
-      throw new Error(json.message || `Order rejected with status ${res.status}`);
-    }
+    const json = await handleResponse(res);
     return json;
   } catch (err) {
     if (!isNetworkError(err)) {

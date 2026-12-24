@@ -2241,6 +2241,22 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
 
   const estimate = calculateTradeCharges(normalizedType, numQty, executionPrice);
   const totalAmountNeeded = estimate.estimatedTotalAmount;
+  const orderExchange = cleanedSymbol.endsWith('.BO') ? 'BSE' : 'NSE';
+  const bareSymbol = cleanedSymbol.replace(/\.NS$|\.BO$/i, '');
+
+  if (normalizedType === 'SELL' && totalAmountNeeded <= 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Order value is too small to cover statutory charges. Increase quantity."
+    });
+  }
+
+  const makeOrderError = (msg, status = 400) => {
+    const err = new Error(msg);
+    err.isOrderError = true;
+    err.status = status;
+    return err;
+  };
 
   try {
     if (isAdminUserId(userId)) {
@@ -2253,13 +2269,13 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
       // Lock user for update
       const [userRows] = await connection.query("SELECT available_balance FROM users WHERE id=? FOR UPDATE", [userId]);
       if (!userRows || userRows.length === 0) {
-        throw new Error("User account not found.");
+        throw makeOrderError("User account not found.", 404);
       }
       const balance = parseFloat(userRows[0].available_balance);
 
       if (normalizedType === 'BUY') {
         if (balance < totalAmountNeeded) {
-          throw new Error("Insufficient funds in account wallet.");
+          throw makeOrderError("Insufficient funds in account wallet.", 400);
         }
 
         // Deduct balance
@@ -2274,35 +2290,36 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
         // Log transaction
         await connection.query(
           "INSERT INTO users_transaction (debit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-          [totalAmountNeeded, `TXN_BUY_${Math.floor(100000 + Math.random() * 900000)}`, `Bought ${numQty} shares of ${symbol}`, userId]
+          [totalAmountNeeded, `TXN_BUY_${Math.floor(100000 + Math.random() * 900000)}`, `Bought ${numQty} shares of ${upperSymbol}`, userId]
         );
 
       } else if (normalizedType === 'SELL') {
-        // Check active shares count
+        // Match both exchange-suffixed and bare ticker symbols stored in DB
         const [holdings] = await connection.query(
-          "SELECT SUM(qty) as total_qty FROM stock_details WHERE user_id=? AND stock_name=? AND status=1",
-          [userId, cleanedSymbol]
+          "SELECT SUM(qty) as total_qty FROM stock_details WHERE user_id=? AND (stock_name=? OR stock_name=?) AND status=1",
+          [userId, cleanedSymbol, bareSymbol]
         );
 
         const ownedQty = parseInt(holdings[0].total_qty || 0, 10);
         if (ownedQty < numQty) {
-          throw new Error("Insufficient shares in portfolio holdings to sell.");
+          throw makeOrderError("Insufficient shares in portfolio holdings to sell.", 400);
         }
 
-        // Credit balance
+        // Credit net proceeds (turnover - statutory charges)
         await connection.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [totalAmountNeeded, userId]);
 
-        // FIFO reduction of holdings
+        // FIFO reduction of holdings while preserving original purchase_price on partial lots
         let remainingToSell = numQty;
         const [holdingRows] = await connection.query(
-          "SELECT id, qty FROM stock_details WHERE user_id=? AND stock_name=? AND status=1 ORDER BY purchase_date ASC",
-          [userId, cleanedSymbol]
+          "SELECT id, qty, purchase_price FROM stock_details WHERE user_id=? AND (stock_name=? OR stock_name=?) AND status=1 ORDER BY purchase_date ASC, id ASC",
+          [userId, cleanedSymbol, bareSymbol]
         );
 
         for (const row of holdingRows) {
           if (remainingToSell <= 0) break;
-          
+
           const rowQty = row.qty;
+          const originalBuyPrice = parseFloat(row.purchase_price) || executionPrice;
           if (rowQty <= remainingToSell) {
             await connection.query("UPDATE stock_details SET status=0, sell_price=? WHERE id=?", [executionPrice, row.id]);
             remainingToSell -= rowQty;
@@ -2310,7 +2327,7 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
             await connection.query("UPDATE stock_details SET qty = qty - ? WHERE id=?", [remainingToSell, row.id]);
             await connection.query(
               "INSERT INTO stock_details (stock_name, purchase_price, user_id, qty, sell_price, status) VALUES (?, ?, ?, ?, ?, 0)",
-              [cleanedSymbol, executionPrice, userId, remainingToSell, executionPrice]
+              [cleanedSymbol, originalBuyPrice, userId, remainingToSell, executionPrice]
             );
             remainingToSell = 0;
           }
@@ -2319,23 +2336,33 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
         // Log transaction
         await connection.query(
           "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
-          [totalAmountNeeded, `TXN_SELL_${Math.floor(100000 + Math.random() * 900000)}`, `Sold ${numQty} shares of ${symbol}`, userId]
+          [totalAmountNeeded, `TXN_SELL_${Math.floor(100000 + Math.random() * 900000)}`, `Sold ${numQty} shares of ${upperSymbol}`, userId]
         );
       }
 
-      // Insert order log
+      // Insert order log with true exchange & normalized enums
       const [orderInsert] = await connection.query(
         "INSERT INTO orders (user_id, symbol, exchange, type, order_category, qty, price, status, executed_price, charges) VALUES (?, ?, ?, ?, ?, ?, ?, 'EXECUTED', ?, ?)",
-        [userId, cleanedSymbol, 'NSE', type, orderCategory, numQty, executionPrice, executionPrice, estimate.totalCharges]
+        [userId, cleanedSymbol, orderExchange, normalizedType, normalizedCategory, numQty, executionPrice, executionPrice, estimate.totalCharges]
       );
 
       await connection.commit();
 
       const [updatedUser] = await db.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      logAuditEvent({
+        userId,
+        action: `ORDER_${normalizedType}`,
+        entityType: 'ORDER',
+        entityId: `ORD-${orderInsert.insertId}`,
+        ipAddress: getClientIp(req),
+        metadata: { symbol: cleanedSymbol, qty: numQty, price: executionPrice, charges: estimate.totalCharges }
+      }).catch(() => {});
       return res.json({
         success: true,
-        message: `Order Executed successfully: ${type} ${numQty} shares of ${symbol} @ ₹${executionPrice}`,
+        message: `Order Executed successfully: ${normalizedType} ${numQty} shares of ${upperSymbol} @ ₹${executionPrice.toFixed(2)}`,
         orderId: `ORD-${orderInsert.insertId}`,
+        executedPrice: executionPrice,
+        charges: estimate,
         updatedBalance: parseFloat(updatedUser[0].available_balance)
       });
     } catch (err) {
@@ -2345,6 +2372,10 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
       connection.release();
     }
   } catch (err) {
+    // NEVER fall through to in-memory paper store on real DB business/validation errors!
+    if (err.isOrderError) {
+      return res.status(err.status || 400).json({ success: false, message: err.message });
+    }
     console.warn("Order execution DB transaction failed, executing in-memory fallback:", err.message);
     const user = getUserSessionData(userId);
     if (!Array.isArray(user.holdings)) user.holdings = [];
@@ -2353,7 +2384,7 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
       if (user.availableBalance < totalAmountNeeded) {
         return res.status(400).json({ success: false, message: "Insufficient funds in virtual account wallet." });
       }
-      user.availableBalance -= totalAmountNeeded;
+      user.availableBalance = parseFloat((user.availableBalance - totalAmountNeeded).toFixed(2));
 
       const existingHolding = findUserHolding(user.holdings, cleanedSymbol);
       const investmentValue = numQty * executionPrice;
@@ -2397,7 +2428,7 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
       }
 
       const avg = getHoldingAvgPrice(existingHolding);
-      user.availableBalance += (numQty * executionPrice) - estimate.totalCharges;
+      user.availableBalance = parseFloat((user.availableBalance + totalAmountNeeded).toFixed(2));
       existingHolding.qty -= numQty;
       existingHolding.avgPrice = avg;
       existingHolding.purchase_price = avg;
@@ -2414,7 +2445,7 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
         description: `Sold ${numQty} shares of ${cleanedSymbol}`,
         status: "COMPLETED",
         debit: 0,
-        credit: (numQty * executionPrice) - estimate.totalCharges
+        credit: totalAmountNeeded
       });
     }
 
@@ -2424,6 +2455,7 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
       id: newOrderId,
       time: new Date().toISOString(),
       symbol: cleanedSymbol,
+      exchange: orderExchange,
       type: normalizedType,
       qty: numQty,
       price: executionPrice,
@@ -2434,8 +2466,10 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
 
     return res.json({
       success: true,
-      message: `Order Executed successfully (Paper): ${normalizedType} ${numQty} shares of ${symbol} @ ₹${executionPrice}`,
+      message: `Order Executed successfully (Paper): ${normalizedType} ${numQty} shares of ${upperSymbol} @ ₹${executionPrice.toFixed(2)}`,
       orderId: newOrderId,
+      executedPrice: executionPrice,
+      charges: estimate,
       updatedBalance: parseFloat(user.availableBalance.toFixed(2))
     });
   }

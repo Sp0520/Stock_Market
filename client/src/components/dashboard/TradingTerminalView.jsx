@@ -12,7 +12,8 @@ import {
   fetchWatchlist, 
   removeFromWatchlist,
   fetchBrokerStatus,
-  placeLiveBrokerOrder
+  placeLiveBrokerOrder,
+  fetchPortfolio
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { createTriggerOrderApi } from '../../services/phase2Api.js';
@@ -60,6 +61,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [quantity, setQuantity] = useState(1);
   const [limitPrice, setLimitPrice] = useState(0);
   const [walletBalance, setWalletBalance] = useState(100000.00);
+  const [ownedQty, setOwnedQty] = useState(0);
   const [chargesInfo, setChargesInfo] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
@@ -178,17 +180,33 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
         setLimitPrice(details.price);
       }
 
-      // Check watchlist status
+      // Check watchlist status & owned quantity
+      const bareSym = String(symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '');
       const token = localStorage.getItem('authToken');
       if (token) {
-        const wl = await fetchWatchlist();
+        const [wl, pf] = await Promise.all([
+          fetchWatchlist().catch(() => []),
+          fetchPortfolio().catch(() => null)
+        ]);
         const found = wl.some(w => w.symbol === symbol);
         setIsWatchlisted(found);
+        const match = (pf?.holdings || []).find(
+          (h) => String(h.symbol || h.stock_name || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
+        );
+        setOwnedQty(parseInt(match?.qty || 0, 10) || 0);
+        if (typeof pf?.profile?.availableBalance === 'number') {
+          setWalletBalance(pf.profile.availableBalance);
+        }
       } else {
-        // Guest mode watchlist simulation
+        // Guest mode watchlist & owned qty simulation
         const storedWl = localStorage.getItem('guestWatchlist') || '[]';
         const wl = JSON.parse(storedWl);
         setIsWatchlisted(wl.includes(symbol));
+        const gd = getOrInitGuestPortfolio();
+        const match = (gd.holdings || []).find(
+          (h) => String(h.symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
+        );
+        setOwnedQty(parseInt(match?.qty || 0, 10) || 0);
       }
       setLastRefreshed(new Date());
     } catch (err) {
@@ -255,6 +273,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     }, 4000);
 
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSymbol, timeframe]);
 
   // Recalculate charges when price, quantity, or type changes
@@ -314,7 +333,9 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       return;
     }
 
-    const execPrice = orderCategory === 'MARKET' ? stockDetails.price : parseFloat(limitPrice);
+    const execPrice = orderCategory === 'MARKET'
+      ? Number(liveLtp > 0 ? liveLtp : stockDetails.price)
+      : parseFloat(limitPrice);
     if (isNaN(execPrice) || execPrice <= 0) {
       toast.warning("Please enter a valid price.");
       return;
@@ -979,7 +1000,9 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         {brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected ? 'LIVE BROKER' : 'PAPER'}
                       </span>
                     </div>
-                    <span className="text-[9.5px] text-slate-400 font-mono">Cash: {formatINR(walletBalance)}</span>
+                    <span className="text-[9.5px] text-slate-400 font-mono">
+                      {orderType === 'SELL' ? `Owned: ${ownedQty} sh` : `Cash: ${formatINR(walletBalance)}`}
+                    </span>
                   </div>
                   
                   <form onSubmit={handleOrderSubmit} className="space-y-4 text-xs mt-4">
@@ -1038,13 +1061,23 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                           { label: '25%', pct: 0.25 },
                           { label: '50%', pct: 0.5 },
                           { label: '75%', pct: 0.75 },
-                          { label: 'MAX', pct: 0.99 }
+                          { label: 'MAX', pct: orderType === 'SELL' ? 1 : 0.99 }
                         ].map((opt) => (
                           <button
                             key={opt.label}
                             type="button"
                             onClick={() => {
-                              const price = Number(liveLtp || stockDetails?.price || 0);
+                              if (orderType === 'SELL') {
+                                if (ownedQty > 0) {
+                                  setQuantity(Math.max(1, Math.floor(ownedQty * opt.pct)));
+                                } else {
+                                  toast.info(`You currently own 0 shares of ${selectedSymbol}.`);
+                                }
+                                return;
+                              }
+                              const price = orderCategory === 'LIMIT'
+                                ? parseFloat(limitPrice) || Number(liveLtp || stockDetails?.price || 0)
+                                : Number(liveLtp || stockDetails?.price || 0);
                               if (price > 0 && walletBalance > 0) {
                                 const affordable = Math.max(1, Math.floor((walletBalance * opt.pct) / price));
                                 setQuantity(affordable);
