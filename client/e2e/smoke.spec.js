@@ -21,6 +21,14 @@ const ROUTES = [
   '#/profile'
 ];
 
+async function enterGuestMode(page) {
+  await page.goto('/');
+  const guestBtn = page.getByRole('button', { name: /guest/i }).first();
+  if (await guestBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await guestBtn.click();
+  }
+}
+
 test('all 16 routes render without ErrorBoundary or uncaught errors', async ({ page }) => {
   const consoleErrors = [];
   page.on('pageerror', (err) => consoleErrors.push(err.message));
@@ -28,38 +36,53 @@ test('all 16 routes render without ErrorBoundary or uncaught errors', async ({ p
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
 
-  await page.goto('/');
-  const guestBtn = page.getByRole('button', { name: /guest/i }).first();
-  if (await guestBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await guestBtn.click();
-  }
-
+  await enterGuestMode(page);
   for (const route of ROUTES) {
     await page.goto(`/${route}`);
     await page.waitForTimeout(450);
     await expect(page.locator('body')).not.toContainText('Something went wrong in this view');
   }
-
   expect(consoleErrors).toEqual([]);
 });
 
 test('critical user flows: Ctrl+K quick jump, terminal chart, and portfolio reset button', async ({ page }) => {
-  await page.goto('/');
-  const guestBtn = page.getByRole('button', { name: /guest/i }).first();
-  if (await guestBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await guestBtn.click();
-  }
-
-  // Open Command Palette via Ctrl+K and close via Escape
+  await enterGuestMode(page);
   await page.keyboard.press('Control+k');
   await expect(page.locator('input[placeholder*="Search"]')).toBeVisible({ timeout: 3000 });
   await page.keyboard.press('Escape');
 
-  // Trading Terminal renders interactive canvas chart
   await page.goto('/#/stocks/RELIANCE');
   await expect(page.locator('canvas').first()).toBeVisible({ timeout: 5000 });
 
-  // Portfolio view renders reset sandbox control
   await page.goto('/#/portfolio');
   await expect(page.getByRole('button', { name: /reset paper portfolio/i })).toBeVisible({ timeout: 5000 });
+});
+
+test('trading flow: guest BUY 1 share updates Owned qty and SELL works cleanly', async ({ page }) => {
+  await enterGuestMode(page);
+  await page.goto('/#/stocks/BEL');
+  const buyBtn = page.getByRole('button', { name: /execute buy/i }).first();
+  await expect(buyBtn).toBeVisible({ timeout: 8000 });
+  await buyBtn.click();
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: /^sell$/i }).first().click();
+  await expect(page.locator('body')).toContainText(/Owned:\s*1\s*sh/i);
+  const sellBtn = page.getByRole('button', { name: /execute sell/i }).first();
+  await sellBtn.click();
+});
+
+test('wealth flows: mutual fund sticky compare bar appears when selecting a fund', async ({ page }) => {
+  await enterGuestMode(page);
+  await page.goto('/#/mutual-funds');
+  const compareBtn = page.locator('button[title="Compare Fund"]').first();
+  await expect(compareBtn).toBeVisible({ timeout: 6000 });
+  await compareBtn.click();
+  await expect(page.getByRole('button', { name: /compare side-by-side/i })).toBeVisible();
+});
+
+test('orders flow: executed orders tab displays Contract Note export button', async ({ page }) => {
+  await enterGuestMode(page);
+  await page.goto('/#/orders');
+  await page.getByRole('button', { name: /executed orders/i }).click();
+  await expect(page.getByRole('button', { name: /contract note/i })).toBeVisible({ timeout: 5000 });
 });

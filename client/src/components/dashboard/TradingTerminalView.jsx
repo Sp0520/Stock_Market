@@ -24,6 +24,7 @@ import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { usePriceFlash } from '../../hooks/usePriceFlash.js';
 import { computeRSI, computeMACD } from '../../utils/indicators.js';
 import { CanvasChart } from './CanvasChart.jsx';
+import { OrderBookPanel } from './OrderBookPanel.jsx';
 
 export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
   const toast = useToast();
@@ -1229,67 +1230,12 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                 </div>
               </div>
 
-              {/* Order Book & Market Depth with Volume Bars */}
-              <div className={`glass-card p-5 space-y-3 bg-slate-950/20 border border-white/10 rounded-3xl ${mobileTab === 'DEPTH' ? 'block' : 'hidden xl:block'}`}>
-                <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                    Order Book & Market Depth
-                  </h4>
-                  <span className="text-[9px] text-cyan-400 font-mono font-bold">{selectedSymbol}</span>
-                </div>
-
-                <div className="space-y-4">
-                  {/* Bids Ladder */}
-                  <div className="space-y-1 text-[10px] font-mono">
-                    <div className="flex justify-between text-slate-500 font-bold mb-1 text-[8.5px] uppercase tracking-wider">
-                      <span>Bid Price</span>
-                      <span>Volume (Shares)</span>
-                    </div>
-                    {marketLadder.bids.map((b, i) => (
-                      <div key={i} className="relative flex justify-between items-center py-1 px-1.5 rounded overflow-hidden">
-                        {/* Background volume bar */}
-                        <div 
-                          className="absolute right-0 top-0 bottom-0 bg-emerald-500/10 transition-all duration-300"
-                          style={{ width: `${b.pct}%` }}
-                        />
-                        <span className="text-emerald-400 font-bold relative z-10">{formatINR(b.price)}</span>
-                        <span className="text-slate-300 font-bold relative z-10">{b.qty.toLocaleString()}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Ask Ladder */}
-                  <div className="space-y-1 text-[10px] font-mono">
-                    <div className="flex justify-between text-slate-500 font-bold mb-1 text-[8.5px] uppercase tracking-wider">
-                      <span>Ask Price</span>
-                      <span>Volume (Shares)</span>
-                    </div>
-                    {marketLadder.asks.map((a, i) => (
-                      <div key={i} className="relative flex justify-between items-center py-1 px-1.5 rounded overflow-hidden">
-                        {/* Background volume bar */}
-                        <div 
-                          className="absolute right-0 top-0 bottom-0 bg-rose-500/10 transition-all duration-300"
-                          style={{ width: `${a.pct}%` }}
-                        />
-                        <span className="text-rose-400 font-bold relative z-10">{formatINR(a.price)}</span>
-                        <span className="text-slate-300 font-bold relative z-10">{a.qty.toLocaleString()}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Visual ratio bar */}
-                  <div className="space-y-1 pt-1">
-                    <div className="flex justify-between text-[8px] text-slate-500 font-bold font-mono uppercase">
-                      <span>Total Bids: 58.2%</span>
-                      <span>Total Asks: 41.8%</span>
-                    </div>
-                    <div className="flex items-center gap-1 h-1.5 rounded-full overflow-hidden bg-slate-950">
-                      <div className="h-full bg-emerald-500" style={{ width: '58.2%' }} />
-                      <div className="h-full bg-rose-500" style={{ width: '41.8%' }} />
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <OrderBookPanel
+                selectedSymbol={selectedSymbol}
+                bids={marketLadder.bids}
+                asks={marketLadder.asks}
+                visible={mobileTab === 'DEPTH'}
+              />
               </>
               )}
             </div>

@@ -25,6 +25,7 @@ const MarketDataContext = createContext({
   getLiveQuote: () => null,
   alerts: [],
   liveTriggers: [],
+  liveSipEvents: [],
   addAlert: () => {},
   removeAlert: () => {}
 });
@@ -45,6 +46,7 @@ export function MarketDataProvider({ enabled = true, children }) {
 
   const [alerts, setAlerts] = useState(loadStoredAlerts);
   const [liveTriggers, setLiveTriggers] = useState([]);
+  const [liveSipEvents, setLiveSipEvents] = useState([]);
   const alertsRef = useRef(alerts);
   alertsRef.current = alerts;
 
@@ -144,6 +146,20 @@ export function MarketDataProvider({ enabled = true, children }) {
         }
       });
 
+      es.addEventListener('sip', (event) => {
+        try {
+          const ev = JSON.parse(event.data);
+          if (!ev?.sipCode) return;
+          setLiveSipEvents((prev) => [ev, ...prev.filter((s) => `${s.sipCode}_${s.nextInstallmentDate}` !== `${ev.sipCode}_${ev.nextInstallmentDate}`)].slice(0, 20));
+          toastRef.current?.info(
+            `Auto-SIP Executed: ${ev.sipCode} — ₹${Number(ev.amount || 0).toLocaleString('en-IN')} invested in ${ev.fundName}`,
+            6500
+          );
+        } catch {
+          // ignore malformed sip payload
+        }
+      });
+
       es.addEventListener('tick', (event) => {
         try {
           const payload = JSON.parse(event.data);
@@ -190,10 +206,11 @@ export function MarketDataProvider({ enabled = true, children }) {
       getLiveQuote,
       alerts,
       liveTriggers,
+      liveSipEvents,
       addAlert,
       removeAlert
     }),
-    [state, getLiveQuote, alerts, liveTriggers, addAlert, removeAlert]
+    [state, getLiveQuote, alerts, liveTriggers, liveSipEvents, addAlert, removeAlert]
   );
 
   return (

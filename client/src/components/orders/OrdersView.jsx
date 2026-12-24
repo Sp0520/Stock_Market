@@ -345,6 +345,35 @@ export const OrdersView = () => {
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
+          {activeTab === 'ORDERS' && (
+            <button
+              type="button"
+              onClick={() => {
+                const ok = exportRowsToCsv(
+                  'finnexa-contract-note.csv',
+                  [
+                    { label: 'Order ID', key: 'id' },
+                    { label: 'Date/Time', accessor: (r) => new Date(r.time || r.payment_date).toLocaleString('en-IN') },
+                    { label: 'Symbol', key: 'symbol' },
+                    { label: 'Side', key: 'type' },
+                    { label: 'Category', accessor: (r) => r.orderCategory || r.order_category || 'MARKET' },
+                    { label: 'Qty', key: 'qty' },
+                    { label: 'Price (INR)', key: 'price' },
+                    { label: 'Charges (INR)', accessor: (r) => r.charges ?? 0 },
+                    { label: 'Status', key: 'status' }
+                  ],
+                  orders
+                );
+                if (ok) toast.success('Contract note CSV downloaded.');
+                else toast.info('No executed orders available to export.');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 transition-all"
+              title="Download Contract Note CSV with statutory charges"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Contract Note
+            </button>
+          )}
           <button
             onClick={() => { setActiveTab('TRANSACTIONS'); setSelectedType('ALL'); }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${

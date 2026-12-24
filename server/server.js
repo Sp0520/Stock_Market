@@ -291,6 +291,16 @@ app.get('/api/stream/market', (req, res) => {
   };
   marketEvents.on('trigger', onTrigger);
 
+  const onSipExecuted = (summary) => {
+    if (!streamUserId || !summary || String(summary.userId) !== String(streamUserId)) return;
+    try {
+      res.write(`event: sip\ndata: ${JSON.stringify(summary)}\n\n`);
+    } catch {
+      // ignore closed socket
+    }
+  };
+  marketEvents.on('sip_executed', onSipExecuted);
+
   const heartbeat = setInterval(() => {
     try {
       res.write(': keepalive\n\n');
@@ -304,6 +314,7 @@ app.get('/api/stream/market', (req, res) => {
     clearInterval(heartbeat);
     marketEvents.off('tick', onTick);
     marketEvents.off('trigger', onTrigger);
+    marketEvents.off('sip_executed', onSipExecuted);
   });
 });
 

@@ -17,7 +17,7 @@ const loadReadIds = () => {
 };
 
 export function NotificationCenter({ onNavigate }) {
-  const { alerts, liveTriggers } = useMarketData();
+  const { alerts, liveTriggers, liveSipEvents } = useMarketData();
   const [open, setOpen] = useState(false);
   const [announcements, setAnnouncements] = useState([]);
   const [triggers, setTriggers] = useState([]);
@@ -72,6 +72,13 @@ export function NotificationCenter({ onNavigate }) {
       title: `${t.triggerType} ${t.side}: ${t.symbol}`,
       body: `${t.qty} shares triggered @ ${formatINR(t.triggeredPrice || t.triggerPrice)}`,
       targetTab: 'orders'
+    })),
+    ...(liveSipEvents || []).map((s) => ({
+      id: `sip_${s.sipCode}_${s.nextInstallmentDate}`,
+      kind: 'TRIGGER',
+      title: `Auto-SIP: ${s.sipCode}`,
+      body: `${formatINR(s.amount)} allocated (${s.units} units @ NAV ₹${s.nav})`,
+      targetTab: 'sip'
     })),
     ...announcements.map((n) => ({
       id: `ann_${n.id}`,

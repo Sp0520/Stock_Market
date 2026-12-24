@@ -114,6 +114,32 @@ async function hydrateUserExtendedDataFromDb(userId, user) {
     logger.debug('Bank accounts hydration skipped', { reason: err.message });
   }
 
+  // 5. F&O open positions
+  try {
+    const [fnoRows] = await db.query(
+      "SELECT id, symbol, instrument_type, strike_price, expiry_date, side, lots, lot_size, avg_price, margin_blocked, status, created_at FROM fno_positions WHERE user_id = ? AND status = 'OPEN' ORDER BY created_at DESC",
+      [userId]
+    );
+    if (Array.isArray(fnoRows) && fnoRows.length > 0) {
+      user.fnoPositions = fnoRows.map((r) => ({
+        id: r.id,
+        symbol: r.symbol,
+        instrumentType: r.instrument_type,
+        strike: r.strike_price !== null ? parseFloat(r.strike_price) : null,
+        expiry: r.expiry_date ? new Date(r.expiry_date).toISOString().split('T')[0] : '',
+        side: r.side,
+        lots: parseInt(r.lots, 10) || 1,
+        lotSize: parseInt(r.lot_size, 10) || 1,
+        avgPrice: parseFloat(r.avg_price) || 0,
+        marginBlocked: parseFloat(r.margin_blocked) || 0,
+        status: r.status || 'OPEN',
+        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()
+      }));
+    }
+  } catch (err) {
+    logger.debug('F&O positions hydration skipped', { reason: err.message });
+  }
+
   return user;
 }
 
