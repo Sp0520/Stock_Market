@@ -100,6 +100,17 @@ export function CanvasChart({
       ctx.fillText('₹' + p.toFixed(2), paddingLeft + plotWidth + 6, y + 3);
     }
 
+    // Determine whether candles span more than 1 day to format X-axis labels cleanly
+    const firstTs = new Date(visible[0].time).getTime();
+    const lastTs = new Date(visible[visible.length - 1].time).getTime();
+    const isMultiDay = Number.isFinite(firstTs) && Number.isFinite(lastTs) && (lastTs - firstTs) > 20 * 60 * 60 * 1000;
+    const formatAxisTime = (iso) => {
+      const d = new Date(iso);
+      return isMultiDay
+        ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+        : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    };
+
     // X-axis time labels
     const step = Math.max(1, Math.floor(visible.length / 5));
     for (let i = 0; i < visible.length; i += step) {
@@ -109,7 +120,7 @@ export function CanvasChart({
       ctx.lineTo(x, paddingTop + plotHeight);
       ctx.stroke();
 
-      const timeStr = new Date(visible[i].time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const timeStr = formatAxisTime(visible[i].time);
       ctx.fillStyle = '#64748b';
       ctx.font = '8px Inter, sans-serif';
       ctx.textAlign = 'center';
@@ -256,7 +267,7 @@ export function CanvasChart({
       ctx.textAlign = 'left';
       ctx.fillText('₹' + hoverCandle.close.toFixed(2), paddingLeft + plotWidth + 5, y + 3);
 
-      const timeStr = new Date(hoverCandle.time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const timeStr = formatAxisTime(hoverCandle.time);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(x - 24, paddingTop + plotHeight + 13, 48, 13);
       ctx.fillStyle = '#f8fafc';

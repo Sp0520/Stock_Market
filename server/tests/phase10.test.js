@@ -104,6 +104,14 @@ test('tokenRevocation revokes JWT tokens and /api/auth/logout blocks subsequent 
       headers: { Authorization: `Bearer ${token}` }
     });
     assert.equal(after.status, 401);
+
+    const bogus = await rawRequest({
+      port,
+      path: '/api/auth/me',
+      headers: { Authorization: 'Bearer not-a-valid-jwt' }
+    });
+    assert.equal(bogus.status, 401);
+    assert.equal(JSON.parse(bogus.raw.toString('utf8')).code, 'TOKEN_INVALID');
   } finally {
     clearRevokedTokensForTests();
     revokeToken(''); // noop guard

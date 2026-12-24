@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
 import { LiveTickerStrip } from './components/layout/LiveTickerStrip.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
@@ -74,8 +74,23 @@ function AppShell() {
   const [ownerPreviewMode, setOwnerPreviewMode] = useState(false);
 
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const authExpiredNotifiedRef = useRef(false);
 
   const marketStream = useMarketData();
+
+  // Auto-sign-out cleanly if the stored JWT becomes invalid/expired (e.g. after redeploy)
+  useEffect(() => {
+    const onAuthExpired = () => {
+      if (authExpiredNotifiedRef.current) return;
+      authExpiredNotifiedRef.current = true;
+      setCurrentUser(null);
+      setIsGuestMode(false);
+      setOwnerPreviewMode(false);
+      toast.warning('Your session expired. Please sign in again.');
+    };
+    window.addEventListener('finnexa:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('finnexa:auth-expired', onAuthExpired);
+  }, [toast]);
 
   // Global Ctrl+K / Cmd+K shortcut for instant stock & page navigation
   useEffect(() => {
@@ -231,6 +246,7 @@ function AppShell() {
   };
 
   const handleLoginSuccess = (userObj) => {
+    authExpiredNotifiedRef.current = false;
     setCurrentUser(userObj);
     setOwnerPreviewMode(false);
     navigateTo('dashboard');
@@ -257,6 +273,7 @@ function AppShell() {
     return (
       <LoginView
         onLoginSuccess={(userObj) => {
+          authExpiredNotifiedRef.current = false;
           setCurrentUser(userObj);
           setIsGuestMode(false);
           setOwnerPreviewMode(false);

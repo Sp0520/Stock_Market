@@ -25,6 +25,21 @@ export const getAuthHeaders = () => {
   return headers;
 };
 
+const AUTH_ERROR_RE = /invalid or expired token|session has been logged out|authorization token required/i;
+
+const notifyAuthExpired = (message) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const hadToken = Boolean(localStorage.getItem('authToken'));
+    if (!hadToken) return;
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('currentUser');
+    window.dispatchEvent(new CustomEvent('finnexa:auth-expired', { detail: { message } }));
+  } catch {
+    // ignore storage/event errors
+  }
+};
+
 export const handleApiResponse = async (res) => {
   let json;
   try {
@@ -35,7 +50,19 @@ export const handleApiResponse = async (res) => {
     );
   }
   if (!res.ok || json.success === false) {
-    throw new Error(json.message || `API request failed with status ${res.status}`);
+    const msg = json.message || `API request failed with status ${res.status}`;
+    const isAuthFailure =
+      json.code === 'TOKEN_INVALID' ||
+      json.code === 'TOKEN_REVOKED' ||
+      ((res.status === 401 || res.status === 403) && AUTH_ERROR_RE.test(msg));
+    if (isAuthFailure) {
+      notifyAuthExpired(msg);
+      const err = new Error('Your session expired. Please sign in again.');
+      err.code = 'TOKEN_INVALID';
+      err.status = res.status;
+      throw err;
+    }
+    throw new Error(msg);
   }
   return json;
 };

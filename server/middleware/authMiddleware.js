@@ -14,11 +14,19 @@ const authenticateToken = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Authorization token required' });
   }
   if (isTokenRevoked(token)) {
-    return res.status(401).json({ success: false, message: 'Session has been logged out. Please sign in again.' });
+    return res.status(401).json({
+      success: false,
+      code: 'TOKEN_REVOKED',
+      message: 'Session has been logged out. Please sign in again.'
+    });
   }
   jwt.verify(token, JWT_SECRET, (err, decoded) => {
     if (err) {
-      return res.status(403).json({ success: false, message: 'Invalid or expired token' });
+      return res.status(401).json({
+        success: false,
+        code: 'TOKEN_INVALID',
+        message: 'Invalid or expired token'
+      });
     }
     req.user = decoded;
     req.token = token;
