@@ -503,14 +503,17 @@ export const estimateCharges = async (type, qty, price) => {
 };
 
 export const fetchWatchlist = async () => {
-  try {
-    const res = await fetch(`${API_BASE_URL}/watchlist`, {
-      headers: getHeaders()
-    });
-    const json = await handleResponse(res);
-    if (json.data) return json.data;
-  } catch (err) {
-    console.warn('Backend unavailable, using fallback watchlist:', err.message);
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('authToken') : null;
+  if (token) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/watchlist`, {
+        headers: getHeaders()
+      });
+      const json = await handleResponse(res);
+      if (json.data) return json.data;
+    } catch (err) {
+      console.warn('Backend unavailable, using fallback watchlist:', err.message);
+    }
   }
   const saved = localStorage.getItem('myWatchlist');
   if (saved) {
@@ -1154,9 +1157,7 @@ export const fetchAdminOrders = async () => {
 };
 
 export const fetchAnnouncements = async () => {
-  const res = await fetch(`${API_BASE_URL}/admin/announcements`, {
-    headers: getHeaders()
-  });
+  const res = await fetch(`${API_BASE_URL}/announcements`);
   const json = await handleResponse(res);
   return json.data || [];
 };

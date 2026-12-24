@@ -402,7 +402,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
           </div>
 
           <div className="divide-y divide-slate-800/70">
-            {[...openIpos, ...upcomingIpos].slice(0, 3).map((ipo) => (
+            {([...openIpos, ...upcomingIpos].length > 0 ? [...openIpos, ...upcomingIpos] : ipos).slice(0, 3).map((ipo) => (
               <div
                 key={ipo.id}
                 onClick={() => setActiveTab('ipo')}

@@ -291,6 +291,44 @@ test('orderTriggers emits trigger event on marketEvents when matched', () => {
   }
 });
 
+test('GET /api/ipos/my-applications is not shadowed by /api/ipos/:id', async () => {
+  const { server, port } = await startServer();
+  try {
+    const token = jwt.sign(
+      { id: 809, email: 'ipo.check@investor.in', name: 'IPO User', role: 'user' },
+      process.env.JWT_SECRET,
+      { expiresIn: '1h' }
+    );
+    const res = await rawRequest({
+      port,
+      path: '/api/ipos/my-applications',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(res.status, 200);
+    const json = JSON.parse(res.raw.toString('utf8'));
+    assert.equal(json.success, true);
+    assert.ok(Array.isArray(json.data));
+  } finally {
+    server.close();
+  }
+});
+
+test('GET /api/stocks/directory?sector=IT excludes generic "Listed Equity" stocks', async () => {
+  const { server, port } = await startServer();
+  try {
+    const res = await rawRequest({
+      port,
+      path: '/api/stocks/directory?sector=IT&limit=24&enrich=0'
+    });
+    assert.equal(res.status, 200);
+    const json = JSON.parse(res.raw.toString('utf8'));
+    assert.equal(json.success, true);
+    assert.ok(json.total > 0 && json.total < 100, `Expected IT stocks only, got ${json.total}`);
+  } finally {
+    server.close();
+  }
+});
+
 test('Phase 10 client artifacts exist and SW caches hashed assets', () => {
   const root = path.resolve(__dirname, '../..');
   assert.equal(fs.existsSync(path.join(root, 'client/src/components/dashboard/CanvasChart.jsx')), true);

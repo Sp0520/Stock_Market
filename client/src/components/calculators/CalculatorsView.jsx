@@ -340,7 +340,7 @@ export const CalculatorsView = () => {
             </div>
 
             <p className="text-[11px] text-slate-500 leading-relaxed font-sans">
-              *Calculated with formula: \(M = P \times (1 + r/100)^t\).
+              *Calculated with formula: M = P × (1 + r / 100)ᵗ.
             </p>
           </div>
         </div>

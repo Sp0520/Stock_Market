@@ -137,7 +137,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
         }
       } else {
         const guestData = getOrInitGuestPortfolio();
-        setWalletBalance(guestData.profile.availableBalance ?? 100000.00);
+        setWalletBalance(guestData.profile.availableBalance ?? 125000.00);
       }
     } catch (err) {
       console.warn("Error loading startup terminal data:", err.message);
@@ -159,7 +159,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     const freshGuest = {
       profile: {
         name: "Guest Trader (Paper)",
-        availableBalance: 100000.00,
+        availableBalance: 125000.00,
         totalInvestment: 0,
         currentPortfolioValue: 0,
         totalProfit: 0,

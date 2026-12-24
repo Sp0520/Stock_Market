@@ -212,7 +212,7 @@ export const PortfolioView = ({ onSelectStock }) => {
           </div>
           <div className="flex items-center justify-between text-[11px] border-t border-white/10 pt-2 mt-3 font-mono">
             <span className="text-slate-400">Annualized XIRR:</span>
-            <span className="text-cyan-400 font-bold">{profile.xirr}%</span>
+            <span className="text-cyan-400 font-bold">{profile.xirr !== undefined && profile.xirr !== null ? `${profile.xirr}%` : '—'}</span>
           </div>
         </div>
 

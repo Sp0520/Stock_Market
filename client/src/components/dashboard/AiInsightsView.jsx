@@ -94,30 +94,37 @@ export const AiInsightsView = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-slate-950/50 p-4 rounded-2xl border border-white/5 space-y-1">
               <span className="text-[10px] text-slate-400 font-semibold block uppercase">Diversification Score</span>
-              <span className="text-xl font-extrabold text-cyan-300 font-mono">{portfolioHealth.diversificationScore || '78%'}</span>
-              <p className="text-[10px] text-slate-400 pt-1">Good sector spread. Allocation is balanced across IT and energy.</p>
+              <span className="text-xl font-extrabold text-cyan-300 font-mono">{portfolioHealth.diversificationScore || '—'}</span>
+              <p className="text-[10px] text-slate-400 pt-1">
+                {portfolioHealth.status === 'STARTER' || portfolioHealth.riskRating === 'UNINVESTED'
+                  ? 'Add equities across 3+ sectors to build diversification.'
+                  : 'Calculated from your live sector exposure and weights.'}
+              </p>
             </div>
 
             <div className="bg-slate-950/50 p-4 rounded-2xl border border-white/5 space-y-1">
               <span className="text-[10px] text-slate-400 font-semibold block uppercase">Risk Profile Rating</span>
               <span className="text-xl font-extrabold text-emerald-400 font-mono">{portfolioHealth.riskRating || 'MODERATE'}</span>
-              <p className="text-[10px] text-slate-400 pt-1">Volatility indices are within optimal safety bounds.</p>
+              <p className="text-[10px] text-slate-400 pt-1">
+                {portfolioHealth.riskRating === 'UNINVESTED'
+                  ? 'No active equity holdings detected in this session yet.'
+                  : 'Derived dynamically from single-stock concentration and sector spread.'}
+              </p>
             </div>
           </div>
 
           <div className="space-y-2 pt-2 text-xs">
-            <div className="flex items-start gap-2 text-slate-300">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span><strong>Healthy Concentration</strong>: No single security holds more than 40% of overall asset exposure.</span>
-            </div>
-            <div className="flex items-start gap-2 text-slate-300">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <span><strong>Low Cash Drag</strong>: Over 85% of available funds are fully deployed inside high-yielding equities.</span>
-            </div>
-            <div className="flex items-start gap-2 text-slate-300">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span><strong>Rebalancing Suggestion</strong>: High growth tech assets are reaching technical resistance levels. Consider locks.</span>
-            </div>
+            {(Array.isArray(portfolioHealth.insights) && portfolioHealth.insights.length > 0
+              ? portfolioHealth.insights
+              : ['Start building a diversified NSE/BSE portfolio to unlock personalized health insights.']
+            ).map((tip, i) => (
+              <div key={i} className="flex items-start gap-2 text-slate-300">
+                {portfolioHealth.riskRating === 'HIGH' || portfolioHealth.riskRating === 'UNINVESTED'
+                  ? <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  : <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />}
+                <span>{tip}</span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -127,9 +134,13 @@ export const AiInsightsView = () => {
       <div className="glass-card p-5 space-y-4">
         <h3 className="text-sm font-bold text-white uppercase tracking-wider">AI Predictive Recommendations</h3>
         
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {recommendations.map((rec, idx) => {
-            const isBuy = rec.action === 'BUY';
+            const isBuy = String(rec.action || '').includes('BUY');
+            const rawTarget = rec.targetPrice ?? rec.target ?? '—';
+            const numericTarget = parseFloat(String(rawTarget).replace(/[₹,\s]/g, ''));
+            const displayTarget = rawTarget === '—' || !rawTarget ? '—' : (String(rawTarget).startsWith('₹') ? rawTarget : `₹${rawTarget}`);
+            const displayStopLoss = rec.stopLoss || (Number.isFinite(numericTarget) && numericTarget > 0 ? `₹${(numericTarget * 0.9).toFixed(0)}` : '—');
             return (
               <div key={idx} className="bg-slate-950/60 border border-white/5 p-4 rounded-2xl flex flex-col justify-between hover:border-cyan-400/20 transition-colors">
                 <div className="space-y-2">
@@ -143,18 +154,18 @@ export const AiInsightsView = () => {
                   </div>
 
                   <p className="text-[11px] text-slate-400 leading-relaxed font-medium">
-                    {rec.reason}
+                    {rec.rationale || rec.reason}
                   </p>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-white/5 pt-3 mt-4 text-[10px] font-mono">
                   <div>
                     <span className="text-slate-400 block font-sans">Target Price</span>
-                    <span className="text-white font-extrabold">₹{rec.target}</span>
+                    <span className="text-white font-extrabold">{displayTarget}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block font-sans">Stop Loss</span>
-                    <span className="text-rose-400 font-extrabold">{rec.stopLoss || (Number.isFinite(Number(rec.target)) ? `₹${(Number(rec.target) * 0.9).toFixed(0)}` : '—')}</span>
+                    <span className="text-rose-400 font-extrabold">{displayStopLoss}</span>
                   </div>
                 </div>
               </div>

@@ -669,6 +669,18 @@ async function fetchYahooPrice(ticker) {
       
       // Update cache
       livePricesCache[ticker.toUpperCase()] = stockData;
+      // Keep STOCKS_DATABASE synchronized so SSE ticker, sidebar, and AI use live prices too
+      const bareSym = ticker.toUpperCase().replace(/\.NS$|\.BO$/i, '');
+      const localMatch = STOCKS_DATABASE.find((s) => s.symbol.toUpperCase() === bareSym);
+      if (localMatch && stockData.price > 0) {
+        localMatch.price = stockData.price;
+        localMatch.prevClose = stockData.prevClose;
+        localMatch.change = stockData.change;
+        localMatch.changePercent = stockData.changePercent;
+        localMatch.high = stockData.high;
+        localMatch.low = stockData.low;
+        localMatch.open = stockData.open;
+      }
       return stockData;
     }
   } catch (err) {
@@ -1650,7 +1662,7 @@ app.get('/api/stocks/directory', async (req, res) => {
     if (exchange !== 'ALL' && (s.exchange || 'NSE') !== exchange) return false;
     if (sector !== 'ALL') {
       const norm = (s.sector || '').toLowerCase();
-      if (sector === 'IT' && !(norm.includes('it') || norm.includes('information technology'))) return false;
+      if (sector === 'IT' && !(/\bit\b|information technology|software/i.test(norm))) return false;
       else if (sector === 'Banking' && !(norm.includes('financial') || norm.includes('banking'))) return false;
       else if (sector === 'Pharma' && !(norm.includes('pharma') || norm.includes('health'))) return false;
       else if (sector === 'Metals' && !(norm.includes('metal') || norm.includes('mining'))) return false;
@@ -2887,6 +2899,18 @@ app.get('/api/ipos', async (req, res) => {
   res.json({ success: true, count: ipos.length, data: ipos });
 });
 
+app.get('/api/ipos/my-applications', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const user = getUserSessionData(userId);
+  if (!isAdminUserId(userId)) {
+    try {
+      const [rows] = await db.query("SELECT * FROM ipo_applications WHERE user_id=? ORDER BY applied_at DESC", [userId]);
+      if (rows.length > 0) return res.json({ success: true, data: rows });
+    } catch (e) {}
+  }
+  res.json({ success: true, data: user.ipoApplications || [] });
+});
+
 app.get('/api/ipos/:id', (req, res) => {
   const ipo = IN_MEMORY_IPOS.find(i => i.id === req.params.id);
   if (!ipo) return res.status(404).json({ success: false, message: "IPO record not found" });
@@ -2976,18 +3000,6 @@ app.post('/api/ipos/apply', authenticateToken, async (req, res) => {
     application: appRecord,
     availableBalance: user.availableBalance
   });
-});
-
-app.get('/api/ipos/my-applications', authenticateToken, async (req, res) => {
-  const userId = req.user.id;
-  const user = getUserSessionData(userId);
-  if (!isAdminUserId(userId)) {
-    try {
-      const [rows] = await db.query("SELECT * FROM ipo_applications WHERE user_id=? ORDER BY applied_at DESC", [userId]);
-      if (rows.length > 0) return res.json({ success: true, data: rows });
-    } catch (e) {}
-  }
-  res.json({ success: true, data: user.ipoApplications || [] });
 });
 
 app.post('/api/ipos/allotment-check', (req, res) => {
