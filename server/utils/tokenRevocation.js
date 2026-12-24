@@ -1,6 +1,8 @@
 const crypto = require('crypto');
+const db = require('../config/db');
+const logger = require('./logger');
 
-// Map of sha256(token) -> expiry timestamp (ms)
+// Fast in-memory map: sha256(token) -> expiry timestamp (ms)
 const REVOKED_TOKENS = new Map();
 const MAX_REVOKED_ENTRIES = 10_000;
 
@@ -25,7 +27,16 @@ function revokeToken(token, expSeconds = null) {
   const expMs = expSeconds && Number.isFinite(Number(expSeconds))
     ? Number(expSeconds) * 1000
     : Date.now() + 7 * 24 * 60 * 60 * 1000;
-  REVOKED_TOKENS.set(hashToken(token), expMs);
+  const key = hashToken(token);
+  REVOKED_TOKENS.set(key, expMs);
+
+  // Best-effort write-through to MySQL for multi-instance / restart persistence
+  db.query(
+    'INSERT IGNORE INTO revoked_tokens (token_hash, expires_at) VALUES (?, ?)',
+    [key, new Date(expMs)]
+  ).catch((err) => {
+    logger.debug('Revoked token DB write skipped', { reason: err.message });
+  });
   return true;
 }
 
@@ -41,6 +52,28 @@ function isTokenRevoked(token) {
   return true;
 }
 
+async function isTokenRevokedPersistent(token) {
+  if (isTokenRevoked(token)) return true;
+  if (!token) return false;
+  const key = hashToken(token);
+  try {
+    const [rows] = await db.query(
+      'SELECT expires_at FROM revoked_tokens WHERE token_hash = ? LIMIT 1',
+      [key]
+    );
+    if (Array.isArray(rows) && rows[0]) {
+      const expMs = new Date(rows[0].expires_at).getTime();
+      if (expMs > Date.now()) {
+        REVOKED_TOKENS.set(key, expMs);
+        return true;
+      }
+    }
+  } catch (err) {
+    logger.debug('Revoked token DB lookup skipped', { reason: err.message });
+  }
+  return false;
+}
+
 function clearRevokedTokensForTests() {
   REVOKED_TOKENS.clear();
 }
@@ -48,5 +81,6 @@ function clearRevokedTokensForTests() {
 module.exports = {
   revokeToken,
   isTokenRevoked,
+  isTokenRevokedPersistent,
   clearRevokedTokensForTests
 };

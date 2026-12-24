@@ -12,12 +12,14 @@ import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 import { PortfolioRebalancer } from './PortfolioRebalancer.jsx';
 import { SkeletonLoader } from '../common/SkeletonLoader.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
 import { Printer, RotateCcw } from 'lucide-react';
 
 export const PortfolioView = ({ onSelectStock }) => {
+  const { t } = useLanguage();
   const toast = useToast();
   const confirm = useConfirm();
   const { getLiveQuote } = useMarketData();
@@ -204,13 +206,13 @@ export const PortfolioView = ({ onSelectStock }) => {
         {/* Total Net Worth */}
         <div className="bg-[#111622] p-5 rounded-xl border border-slate-800">
           <span className="text-[11px] text-slate-400 font-medium block">
-            Total Net Worth
+            {t('totalNetWorth')}
           </span>
           <div className="text-2xl font-bold font-mono text-white mt-1">
             {formatINR(profile.totalNetWorth)}
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-800 pt-2.5 mt-3 font-mono">
-            <span>Available Cash:</span>
+            <span>{t('availableCash')}:</span>
             <span className="text-emerald-400 font-semibold">{formatINR(profile.availableBalance)}</span>
           </div>
         </div>
@@ -232,7 +234,7 @@ export const PortfolioView = ({ onSelectStock }) => {
         {/* Overall Profit / Loss */}
         <div className="glass-card p-5 rounded-2xl border border-white/10">
           <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block font-mono">
-            Overall Profit / Loss
+            {t('overallPnl')}
           </span>
           <div className={`text-2xl font-black font-mono mt-1 ${isOverallProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
             {isOverallProfit ? '+' : ''}{formatINR(profile.overallProfit)}

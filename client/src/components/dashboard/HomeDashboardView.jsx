@@ -25,10 +25,12 @@ import {
 } from '../../services/api.js';
 import { formatINR, formatPercent } from '../../utils/formatters.js';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 import { Sparkline } from '../common/Sparkline.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
 
 export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) => {
+  const { t } = useLanguage();
   const { indices: liveIndices, stocksMap: liveStocksMap, connected: streamConnected } = useMarketData();
   const [loading, setLoading] = useState(true);
   const [indices, setIndices] = useState([]);
@@ -187,7 +189,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
         {/* 4-Column Margin & Valuation Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-3.5 rounded-lg bg-[#0b0e14] border border-slate-800/90">
-            <span className="text-[11px] text-slate-400 block">Available Margin</span>
+            <span className="text-[11px] text-slate-400 block">{t('availableCash')}</span>
             <span className="text-lg sm:text-xl font-bold font-mono text-white mt-1 block">
               {formatINR(availableMargin)}
             </span>
@@ -306,7 +308,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
           <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-semibold text-white">Top Gainers</h3>
+              <h3 className="text-sm font-semibold text-white">{t('topGainers')}</h3>
             </div>
             <button
               type="button"
@@ -347,7 +349,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
           <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingDown className="w-4 h-4 text-rose-400" />
-              <h3 className="text-sm font-semibold text-white">Top Losers</h3>
+              <h3 className="text-sm font-semibold text-white">{t('topLosers')}</h3>
             </div>
             <button
               type="button"
@@ -390,7 +392,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
           <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Rocket className="w-4 h-4 text-amber-400" />
-              <h3 className="text-sm font-semibold text-white">IPO Watch</h3>
+              <h3 className="text-sm font-semibold text-white">{t('ipoWatch')}</h3>
             </div>
             <button
               type="button"

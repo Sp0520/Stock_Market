@@ -21,12 +21,14 @@ import { StockAvatar } from '../common/StockAvatar.jsx';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 import { useMarketData } from '../../context/MarketDataContext.jsx';
+import { useLanguage } from '../../context/LanguageContext.jsx';
 import { usePriceFlash } from '../../hooks/usePriceFlash.js';
 import { computeRSI, computeMACD } from '../../utils/indicators.js';
 import { CanvasChart } from './CanvasChart.jsx';
 import { OrderBookPanel } from './OrderBookPanel.jsx';
 
 export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
+  const { t } = useLanguage();
   const toast = useToast();
   const confirm = useConfirm();
   const { getLiveQuote } = useMarketData();
@@ -1004,7 +1006,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                 <div>
                   <div className="flex items-center justify-between border-b border-white/5 pb-2">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Execute Order</h3>
+                      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t('executeOrder')}</h3>
                       <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-mono font-bold ${
                         brokerStatus?.tradingMode === 'LIVE' && brokerStatus?.connected
                           ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
@@ -1058,7 +1060,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     {/* Quantity + Quick Allocation % Buttons */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between">
-                        <label className="text-slate-400 font-bold uppercase text-[9.5px]">Quantity (Shares)</label>
+                        <label className="text-slate-400 font-bold uppercase text-[9.5px]">{t('quantity')}</label>
                         <span className="text-[9px] font-mono text-slate-500">Keys: B / S</span>
                       </div>
                       <input

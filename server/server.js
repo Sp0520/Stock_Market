@@ -89,6 +89,8 @@ const triggersRouter = require('./routes/triggers');
 const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const createAnnouncementsRouter = require('./routes/announcements');
+const createHealthRouter = require('./routes/health');
+const { createChallenge: createOtpChallenge, verifyChallenge: verifyOtpChallenge } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -204,28 +206,8 @@ app.use('/api/auth/send-otp', otpRateLimiter);
 app.use('/api/auth/forgot-password', otpRateLimiter);
 app.use('/api/auth/reset-password', authRateLimiter);
 
-// Health Check & Market Status Endpoints
-app.get('/api/health', async (req, res) => {
-  let dbStatus = 'disconnected';
-  try {
-    await db.query('SELECT 1');
-    dbStatus = 'connected';
-  } catch {
-    dbStatus = 'fallback_in_memory';
-  }
-  const marketStatus = getIndianMarketStatus();
-  res.json({
-    success: true,
-    status: 'ok',
-    version: APP_VERSION,
-    env: NODE_ENV,
-    uptimeSec: Math.round(process.uptime()),
-    db: dbStatus,
-    marketStatus,
-    metrics: getObservabilitySnapshot(),
-    timestamp: new Date().toISOString()
-  });
-});
+// Modular Health Check & Market Status Endpoint
+app.use('/api', createHealthRouter());
 
 // Real-Time Server-Sent Events (SSE) Market Tick Stream
 app.get('/api/stream/market', (req, res) => {
@@ -1025,50 +1007,7 @@ const deliverOtp = async ({ email, mobile, otp, purpose }) => {
   };
 };
 
-const createOtpChallenge = (purpose, keyIdentifier) => {
-  const key = `${purpose}:${keyIdentifier}`;
-  const existing = IN_MEMORY_OTPS.get(key);
-  const now = Date.now();
-  if (existing && (now - existing.createdAt) < OTP_RESEND_COOLDOWN_MS) {
-    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.createdAt)) / 1000);
-    return { cooldown: true, waitSec };
-  }
-  const otp = String(crypto.randomInt(100000, 1000000));
-  const otpHash = bcrypt.hashSync(otp, 6);
-  IN_MEMORY_OTPS.set(key, {
-    otpHash,
-    expiresAt: now + OTP_TTL_MS,
-    attempts: 0,
-    createdAt: now
-  });
-  return { cooldown: false, otp };
-};
-
-const verifyOtpChallenge = (purpose, keyIdentifier, rawOtp) => {
-  const key = `${purpose}:${keyIdentifier}`;
-  const otp = String(rawOtp || '').trim();
-  if (!/^\d{6}$/.test(otp)) {
-    return { ok: false, message: 'Please enter a valid 6-digit OTP.' };
-  }
-  const record = IN_MEMORY_OTPS.get(key);
-  if (!record) {
-    return { ok: false, message: 'OTP not requested or expired. Please request a new OTP.' };
-  }
-  if (Date.now() > record.expiresAt) {
-    IN_MEMORY_OTPS.delete(key);
-    return { ok: false, message: 'OTP has expired. Please request a new OTP.' };
-  }
-  record.attempts += 1;
-  if (record.attempts > 5) {
-    IN_MEMORY_OTPS.delete(key);
-    return { ok: false, message: 'Too many invalid OTP attempts. Please request a new OTP.' };
-  }
-  if (!bcrypt.compareSync(otp, record.otpHash)) {
-    return { ok: false, message: 'Incorrect OTP. Please check and try again.' };
-  }
-  IN_MEMORY_OTPS.delete(key);
-  return { ok: true };
-};
+// OTP challenge persistence delegated to ./utils/otpStore (memory + MySQL write-through)
 
 const findRegisteredUserByIdentifier = async (identifierType, identifierValue) => {
   let user = null;
