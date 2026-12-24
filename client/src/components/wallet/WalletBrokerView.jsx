@@ -9,15 +9,17 @@ import {
   removeBankAccount,
   createRazorpayDepositOrder,
   verifyRazorpayDeposit,
-  withdrawToBank,
-  fetchSupportedBrokers,
-  fetchBrokerStatus,
-  connectBrokerAccount,
-  setBrokerTradingMode,
-  disconnectBrokerAccount,
-  fetchBrokerLiveFunds,
-  fetchBrokerLiveHoldings
+  withdrawToBank
 } from '../../services/api.js';
+import {
+  fetchSupportedBrokersApi as fetchSupportedBrokers,
+  fetchBrokerStatusApi as fetchBrokerStatus,
+  connectBrokerAccountApi as connectBrokerAccount,
+  setBrokerTradingModeApi as setBrokerTradingMode,
+  disconnectBrokerAccountApi as disconnectBrokerAccount,
+  fetchBrokerLiveFundsApi as fetchBrokerLiveFunds,
+  fetchBrokerLiveHoldingsApi as fetchBrokerLiveHoldings
+} from '../../services/api/index.js';
 import { formatINR } from '../../utils/formatters.js';
 import { useConfirm } from '../common/ConfirmModal.jsx';
 

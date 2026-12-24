@@ -1029,11 +1029,16 @@ export const fetchNews = async () => {
   try {
     const res = await fetch(`${API_BASE_URL}/news`);
     const json = await handleResponse(res);
-    if (json.data) return json.data;
+    if (json && (Array.isArray(json.news) || Array.isArray(json.data))) {
+      return {
+        news: Array.isArray(json.news) ? json.news : json.data,
+        corporateActions: Array.isArray(json.corporateActions) ? json.corporateActions : CORPORATE_ACTIONS
+      };
+    }
   } catch (err) {
     console.warn('Backend news unavailable, using fallback:', err.message);
   }
-  return INDIAN_MARKET_NEWS;
+  return { news: INDIAN_MARKET_NEWS, corporateActions: CORPORATE_ACTIONS };
 };
 
 export const fetchLiveNews = async () => {

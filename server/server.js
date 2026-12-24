@@ -90,6 +90,9 @@ const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
+const createNewsRouter = require('./routes/news');
+const createFnoRouter = require('./routes/fno');
+const createBrokerRouter = require('./routes/broker');
 const { createChallenge: createOtpChallenge, verifyChallenge: verifyOtpChallenge } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
@@ -3635,17 +3638,12 @@ app.get('/api/portfolio/unified', authenticateToken, async (req, res) => {
 });
 
 // ============================================================
-// 5. LIVE INDIAN FINANCIAL NEWS & RSS ENDPOINT
+// 5. LIVE INDIAN FINANCIAL NEWS & RSS ENDPOINT (modular router)
 // ============================================================
-app.get('/api/news', async (req, res) => {
-  const news = await fetchLiveIndianNews();
-  res.json({ success: true, news, corporateActions: CORPORATE_ACTIONS });
-});
-
-app.get('/api/news/live', async (req, res) => {
-  const news = await fetchLiveIndianNews();
-  res.json({ success: true, count: news.length, data: news });
-});
+app.use('/api', createNewsRouter({
+  fetchLiveIndianNews,
+  corporateActions: CORPORATE_ACTIONS
+}));
 
 // ============================================================
 // 6. ADMIN PANEL ENDPOINTS (EXCLUSIVE ADMIN ACCESS ONLY)
@@ -4055,292 +4053,18 @@ app.get('/api/transactions', authenticateToken, async (req, res) => {
 });
 
 // ============================================================
-// 8. FUTURES & OPTIONS (F&O) TRADING TERMINAL
+// 8. FUTURES & OPTIONS (F&O) TRADING TERMINAL (modular router)
 // ============================================================
-app.get('/api/fno/underlyings', async (req, res) => {
-  const enriched = await Promise.all(
-    FNO_UNDERLYINGS.map(async (u) => {
-      const live = await fetchYahooPrice(u.symbol);
-      const fallbackSpot = getFallbackSpotPrice(u.symbol);
-      return {
-        ...u,
-        spotPrice: live ? live.price : fallbackSpot,
-        change: live ? live.change : 0,
-        changePercent: live ? live.changePercent : 0
-      };
-    })
-  );
-  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-  res.json({ success: true, data: enriched });
-});
-
-app.get('/api/fno/chain', async (req, res) => {
-  const symbol = decodeURIComponent(req.query.symbol || 'NIFTY 50').toUpperCase().trim();
-  const expiry = req.query.expiry || '';
-  const underlyingMeta = ALL_STOCKS_MAP.get(symbol) || (!symbol.includes('.') ? ALL_STOCKS_MAP.get(`${symbol}.BO`) : null);
-  const live = await fetchYahooPrice(symbol);
-  const spotPrice = live ? live.price : getFallbackSpotPrice(symbol);
-  const data = buildOptionChain({ symbol, spotPrice, expiryLabel: expiry, underlyingMeta });
-  res.json({ success: true, data });
-});
-
-app.post('/api/fno/estimate', (req, res) => {
-  const { instrumentType = 'OPT', side = 'BUY', lots = 1, lotSize = 75, price = 100 } = req.body;
-  const charges = calculateFnoCharges({ instrumentType, side, lots, lotSize, price });
-  res.json({ success: true, data: charges });
-});
-
-app.get('/api/fno/positions', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const positions = user.fnoPositions || [];
-
-  // Re-price open F&O positions against live spot / option chain
-  const spotCache = {};
-  const chainCache = {};
-  const updatedPositions = [];
-
-  for (const pos of positions) {
-    if (!spotCache[pos.underlying]) {
-      const live = await fetchYahooPrice(pos.underlying);
-      spotCache[pos.underlying] = live ? live.price : getFallbackSpotPrice(pos.underlying);
-    }
-    const spot = spotCache[pos.underlying];
-    const cacheKey = `${pos.underlying}_${pos.expiry}`;
-    if (!chainCache[cacheKey]) {
-      const meta = ALL_STOCKS_MAP.get(pos.underlying) || (!pos.underlying.includes('.') ? ALL_STOCKS_MAP.get(`${pos.underlying}.BO`) : null);
-      chainCache[cacheKey] = buildOptionChain({ symbol: pos.underlying, spotPrice: spot, expiryLabel: pos.expiry, underlyingMeta: meta });
-    }
-    const chainData = chainCache[cacheKey];
-    let currentLtp = pos.avgPrice;
-
-    if (pos.instrumentType === 'FUT') {
-      const fut = chainData.futures.find(f => f.expiry === pos.expiry) || chainData.futures[0];
-      if (fut) currentLtp = fut.price;
-    } else {
-      const row = chainData.chain.find(r => r.strike === pos.strike);
-      if (row) {
-        currentLtp = pos.optionType === 'CE' ? row.ce.ltp : row.pe.ltp;
-      }
-    }
-
-    const qty = pos.lots * pos.lotSize;
-    const pnl = pos.side === 'BUY'
-      ? (currentLtp - pos.avgPrice) * qty
-      : (pos.avgPrice - currentLtp) * qty;
-
-    updatedPositions.push({
-      ...pos,
-      currentLtp: parseFloat(currentLtp.toFixed(2)),
-      pnl: parseFloat(pnl.toFixed(2))
-    });
-  }
-
-  res.json({
-    success: true,
-    availableBalance: user.availableBalance,
-    positions: updatedPositions,
-    orders: user.fnoOrders || []
-  });
-});
-
-app.post('/api/fno/order', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const {
-    underlying,
-    instrumentType = 'OPT', // OPT or FUT
-    optionType = 'CE',      // CE or PE (when OPT)
-    strike = 0,
-    expiry,
-    side = 'BUY',           // BUY or SELL
-    lots = 1,
-    lotSize = 75,
-    price
-  } = req.body;
-
-  if (!underlying || !expiry || !lots || !price) {
-    return res.status(400).json({ success: false, message: "Missing required F&O contract details" });
-  }
-
-  const numLots = Math.max(1, parseInt(lots, 10));
-  const numLotSize = Math.max(1, parseInt(lotSize, 10));
-  const execPrice = Math.max(0.05, parseFloat(price));
-  const upperUnderlying = underlying.toUpperCase().trim();
-  const numStrike = instrumentType === 'FUT' ? 0 : parseFloat(strike);
-
-  const contractKey = instrumentType === 'FUT'
-    ? `${upperUnderlying}|FUT|${expiry}`
-    : `${upperUnderlying}|${optionType}|${numStrike}|${expiry}`;
-
-  const contractLabel = instrumentType === 'FUT'
-    ? `${upperUnderlying} FUT (${expiry})`
-    : `${upperUnderlying} ${numStrike} ${optionType} (${expiry})`;
-
-  const charges = calculateFnoCharges({
-    instrumentType,
-    side,
-    lots: numLots,
-    lotSize: numLotSize,
-    price: execPrice
-  });
-
-  if (!user.fnoPositions) user.fnoPositions = [];
-  if (!user.fnoOrders) user.fnoOrders = [];
-
-  // Check if user already holds an open position in the exact opposite side (square-off / partial close)
-  const oppositeSide = side === 'BUY' ? 'SELL' : 'BUY';
-  const oppIndex = user.fnoPositions.findIndex(p => p.contractKey === contractKey && p.side === oppositeSide);
-
-  if (oppIndex >= 0) {
-    const existing = user.fnoPositions[oppIndex];
-    const closeLots = Math.min(existing.lots, numLots);
-    const closedQty = closeLots * numLotSize;
-    const realizedPnl = existing.side === 'BUY'
-      ? (execPrice - existing.avgPrice) * closedQty
-      : (existing.avgPrice - execPrice) * closedQty;
-
-    const releasedMargin = (existing.marginBlocked / existing.lots) * closeLots;
-    const netCredit = releasedMargin + realizedPnl - charges.totalCharges;
-
-    user.availableBalance = parseFloat((user.availableBalance + netCredit).toFixed(2));
-    existing.lots -= closeLots;
-    existing.marginBlocked = parseFloat((existing.marginBlocked - releasedMargin).toFixed(2));
-
-    if (existing.lots <= 0) {
-      user.fnoPositions.splice(oppIndex, 1);
-    }
-
-    const orderRecord = {
-      id: `FNO_${Date.now()}`,
-      time: new Date().toISOString(),
-      contractLabel,
-      underlying: upperUnderlying,
-      instrumentType,
-      optionType: instrumentType === 'OPT' ? optionType : 'FUT',
-      strike: numStrike,
-      expiry,
-      side,
-      lots: closeLots,
-      lotSize: numLotSize,
-      qty: closedQty,
-      price: execPrice,
-      charges: charges.totalCharges,
-      realizedPnl: parseFloat(realizedPnl.toFixed(2)),
-      status: 'EXECUTED'
-    };
-    user.fnoOrders.unshift(orderRecord);
-  persistFnoPositionDb(userId, {
-    symbol: orderRecord.underlying || orderRecord.symbol || contractLabel,
-    instrumentType: orderRecord.optionType === 'FUT' ? 'FUT' : (orderRecord.optionType || 'CE'),
-    strike: numStrike,
-    expiry,
-    side,
-    lots: numLots,
-    lotSize: numLotSize,
-    avgPrice: execPrice,
-    marginBlocked: charges.estimatedTotal,
-    status: 'OPEN'
-  }).catch(() => {});
-    user.transactions.unshift({
-      id: `TXN_FNO_${Date.now()}`,
-      payment_id: orderRecord.id,
-      payment_date: new Date().toISOString(),
-      description: `F&O Square-Off (${side}) ${closeLots} Lot ${contractLabel} | P&L: ₹${realizedPnl.toFixed(2)}`,
-      debit: netCredit < 0 ? Math.abs(netCredit) : 0,
-      credit: netCredit >= 0 ? netCredit : 0,
-      status: 'COMPLETED'
-    });
-
-    return res.json({
-      success: true,
-      message: `Squared off ${closeLots} lot(s) of ${contractLabel}. Realized P&L: ₹${realizedPnl.toFixed(2)}`,
-      updatedBalance: user.availableBalance,
-      order: orderRecord
-    });
-  }
-
-  // Opening or adding to a position
-  if (user.availableBalance < charges.estimatedTotal) {
-    return res.status(400).json({
-      success: false,
-      message: `Insufficient margin/cash! Required ₹${charges.estimatedTotal.toLocaleString('en-IN')}, available ₹${user.availableBalance.toLocaleString('en-IN')}.`
-    });
-  }
-
-  user.availableBalance = parseFloat((user.availableBalance - charges.estimatedTotal).toFixed(2));
-
-  const existingSame = user.fnoPositions.find(p => p.contractKey === contractKey && p.side === side);
-  if (existingSame) {
-    const oldQty = existingSame.lots * existingSame.lotSize;
-    const addQty = numLots * numLotSize;
-    existingSame.avgPrice = parseFloat((((existingSame.avgPrice * oldQty) + (execPrice * addQty)) / (oldQty + addQty)).toFixed(2));
-    existingSame.lots += numLots;
-    existingSame.marginBlocked = parseFloat((existingSame.marginBlocked + charges.marginRequired).toFixed(2));
-  } else {
-    user.fnoPositions.push({
-      id: `POS_${Date.now()}`,
-      contractKey,
-      contractLabel,
-      underlying: upperUnderlying,
-      instrumentType,
-      optionType: instrumentType === 'OPT' ? optionType : 'FUT',
-      strike: numStrike,
-      expiry,
-      side,
-      lots: numLots,
-      lotSize: numLotSize,
-      avgPrice: execPrice,
-      marginBlocked: charges.marginRequired,
-      openedAt: new Date().toISOString()
-    });
-  }
-
-  const orderRecord = {
-    id: `FNO_${Date.now()}`,
-    time: new Date().toISOString(),
-    contractLabel,
-    underlying: upperUnderlying,
-    instrumentType,
-    optionType: instrumentType === 'OPT' ? optionType : 'FUT',
-    strike: numStrike,
-    expiry,
-    side,
-    lots: numLots,
-    lotSize: numLotSize,
-    qty: charges.qty,
-    price: execPrice,
-    charges: charges.totalCharges,
-    status: 'EXECUTED'
-  };
-  user.fnoOrders.unshift(orderRecord);
-  persistFnoPositionDb(userId, {
-    symbol: orderRecord.underlying || orderRecord.symbol || contractLabel,
-    instrumentType: orderRecord.optionType === 'FUT' ? 'FUT' : (orderRecord.optionType || 'CE'),
-    strike: numStrike,
-    expiry,
-    side,
-    lots: numLots,
-    lotSize: numLotSize,
-    avgPrice: execPrice,
-    marginBlocked: charges.estimatedTotal,
-    status: 'OPEN'
-  }).catch(() => {});
-  user.transactions.unshift({
-    id: `TXN_FNO_${Date.now()}`,
-    payment_id: orderRecord.id,
-    payment_date: new Date().toISOString(),
-    description: `F&O ${side} ${numLots} Lot (${charges.qty} Qty) ${contractLabel}`,
-    debit: charges.estimatedTotal,
-    credit: 0,
-    status: 'COMPLETED'
-  });
-
-  res.json({
-    success: true,
-    message: `F&O Order Executed: ${side} ${numLots} Lot (${charges.qty} Qty) of ${contractLabel} @ ₹${execPrice}`,
-    updatedBalance: user.availableBalance,
-    order: orderRecord
-  });
-});
+app.use('/api', createFnoRouter({
+  getUserSessionData,
+  fetchYahooPrice,
+  allStocksMap: ALL_STOCKS_MAP,
+  fnoUnderlyings: FNO_UNDERLYINGS,
+  buildOptionChain,
+  calculateFnoCharges,
+  getFallbackSpotPrice,
+  persistFnoPositionDb
+}));
 
 // ============================================================
 // 9. LINKED BANK ACCOUNTS & RAZORPAY CHECKOUT
@@ -4518,179 +4242,23 @@ app.post('/api/razorpay/verify', authenticateToken, async (req, res) => {
 });
 
 // ============================================================
-// 10. REAL BROKER API CONNECT (DHAN, UPSTOX, ZERODHA, ANGEL ONE)
+// 10. REAL BROKER API CONNECT (modular router)
 // ============================================================
-app.get('/api/broker/supported', (req, res) => {
-  res.json({ success: true, data: SUPPORTED_BROKERS });
-});
-
-app.get('/api/broker/status', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const session = user.brokerSession;
-  res.json({
-    success: true,
-    tradingMode: user.tradingMode || 'PAPER',
-    connected: Boolean(session),
-    broker: session ? {
-      brokerId: session.brokerId,
-      brokerName: session.brokerName,
-      clientId: session.clientId || '',
-      connectedAt: session.connectedAt,
-      funds: session.lastFunds || null
-    } : null
-  });
-});
-
-app.post('/api/broker/connect', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const { brokerId, clientId = '', apiKey = '', accessToken = '' } = req.body;
-  const upperBroker = (brokerId || '').toUpperCase().trim();
-  const brokerMeta = SUPPORTED_BROKERS.find(b => b.id === upperBroker);
-
-  if (!brokerMeta) {
-    return res.status(400).json({ success: false, message: "Unsupported broker selected." });
-  }
-  if (!accessToken.trim()) {
-    return res.status(400).json({ success: false, message: "Broker Access Token is required." });
-  }
-
-  const creds = {
-    clientId: clientId.trim(),
-    apiKey: apiKey.trim(),
-    accessToken: accessToken.trim()
-  };
-
-  try {
-    const funds = await fetchBrokerFunds(upperBroker, creds);
-    user.brokerSession = {
-      brokerId: upperBroker,
-      brokerName: brokerMeta.name,
-      clientId: creds.clientId,
-      encryptedCreds: encryptObject(creds),
-      lastFunds: funds,
-      connectedAt: new Date().toISOString()
-    };
-
-    res.json({
-      success: true,
-      message: `Connected to ${brokerMeta.name} successfully! Live Available Margin: ₹${funds.availableBalance.toLocaleString('en-IN')}`,
-      tradingMode: user.tradingMode || 'PAPER',
-      broker: {
-        brokerId: upperBroker,
-        brokerName: brokerMeta.name,
-        clientId: creds.clientId,
-        connectedAt: user.brokerSession.connectedAt,
-        funds
-      }
-    });
-  } catch (err) {
-    res.status(400).json({
-      success: false,
-      message: `${brokerMeta.name} verification failed: ${err.message}`
-    });
-  }
-});
-
-app.post('/api/broker/mode', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const mode = (req.body.mode || 'PAPER').toUpperCase();
-  if (mode === 'LIVE' && !user.brokerSession) {
-    return res.status(400).json({
-      success: false,
-      message: "Connect a verified Indian Broker API first before enabling Live Real-Money mode."
-    });
-  }
-  user.tradingMode = mode === 'LIVE' ? 'LIVE' : 'PAPER';
-  res.json({
-    success: true,
-    tradingMode: user.tradingMode,
-    message: user.tradingMode === 'LIVE'
-      ? `LIVE BROKER MODE ACTIVE (${user.brokerSession.brokerName}) — Orders route to your real Demat account.`
-      : 'Switched back to Paper Sandbox mode.'
-  });
-});
-
-app.post('/api/broker/disconnect', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  user.brokerSession = null;
-  user.tradingMode = 'PAPER';
-  res.json({ success: true, tradingMode: 'PAPER', message: "Broker disconnected. Paper mode restored." });
-});
-
-app.get('/api/broker/funds', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  if (!user.brokerSession) {
-    return res.status(400).json({ success: false, message: "No broker connected." });
-  }
-  try {
-    const creds = user.brokerSession.encryptedCreds
-      ? decryptObject(user.brokerSession.encryptedCreds)
-      : user.brokerSession.creds;
-    const funds = await fetchBrokerFunds(user.brokerSession.brokerId, creds);
-    user.brokerSession.lastFunds = funds;
-    res.json({ success: true, data: funds });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-});
-
-app.get('/api/broker/holdings', authenticateToken, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  if (!user.brokerSession) {
-    return res.status(400).json({ success: false, message: "No broker connected." });
-  }
-  try {
-    const creds = user.brokerSession.encryptedCreds
-      ? decryptObject(user.brokerSession.encryptedCreds)
-      : user.brokerSession.creds;
-    const holdings = await fetchBrokerHoldings(user.brokerSession.brokerId, creds);
-    res.json({ success: true, data: holdings });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-});
-
-app.post('/api/broker/order', authenticateToken, orderRateLimiter, async (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  if (!user.brokerSession || user.tradingMode !== 'LIVE') {
-    return res.status(400).json({
-      success: false,
-      message: "Live Broker mode is not active. Connect a broker and enable LIVE mode first."
-    });
-  }
-  if (!req.body.confirmLive) {
-    return res.status(400).json({
-      success: false,
-      message: "Explicit confirmation (confirmLive: true) is required for real-money broker orders."
-    });
-  }
-
-  try {
-    const creds = user.brokerSession.encryptedCreds
-      ? decryptObject(user.brokerSession.encryptedCreds)
-      : user.brokerSession.creds;
-    const result = await placeBrokerOrder(user.brokerSession.brokerId, creds, req.body);
-    res.json({
-      success: true,
-      message: `LIVE order sent to ${user.brokerSession.brokerName}! Broker Order ID: ${result.brokerOrderId || 'SUBMITTED'}`,
-      ...result
-    });
-  } catch (err) {
-    res.status(400).json({
-      success: false,
-      message: `${user.brokerSession.brokerName} order failed: ${err.message}`
-    });
-  }
-});
+app.use('/api', createBrokerRouter({
+  getUserSessionData,
+  orderRateLimiter,
+  supportedBrokers: SUPPORTED_BROKERS,
+  fetchBrokerFunds,
+  fetchBrokerHoldings,
+  placeBrokerOrder,
+  encryptObject,
+  decryptObject,
+  getBrokerFeedStatus
+}));
 
 // === SERVE STATIC REACT FRONTEND FOR RENDER DEPLOYMENT ===
 const clientDistPath = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDistPath));
-
-// Broker WebSocket feed adapter status (DHAN / UPSTOX / ZERODHA)
-app.get('/api/broker/feed/status', (req, res) => {
-  res.json({ success: true, ...getBrokerFeedStatus() });
-});
 
 // Same-origin cached stock logo proxy (SSRF-safe allowlist, bypasses browser ad-blockers)
 app.use('/api/logo', logosRouter);

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Newspaper, Bell, Sparkles, ExternalLink, Search, RefreshCw, Calendar } from 'lucide-react';
-import { fetchNews, fetchLiveNews } from '../../services/api.js';
+import { fetchNewsApi as fetchNews, fetchLiveNewsApi as fetchLiveNews } from '../../services/api/index.js';
 
 export const NewsView = () => {
   const [news, setNews] = useState([]);
