@@ -1,5 +1,5 @@
 const { marketEvents } = require('./marketEngine');
-const { upsertSipPlanDb } = require('./dataRepo');
+const { upsertSipPlanDb, listDueActiveSipsDb } = require('./dataRepo');
 const { logAuditEvent } = require('./auditService');
 
 function advanceDate(dateStr, frequency = 'MONTHLY') {
@@ -89,4 +89,53 @@ async function processDueSips({ users = [], funds = [], getNav = async (f) => f,
   return { executed, skipped };
 }
 
-module.exports = { processDueSips, advanceDate };
+/**
+ * Hydrates due ACTIVE SIPs from MySQL when available, ensures their user session exists,
+ * and delegates execution to processDueSips(). Safe no-op if DB is offline.
+ */
+async function processDueSipsFromDb({ getUserSession, users = [], funds = [], getNav = async (f) => f, today = new Date().toISOString().split('T')[0] } = {}) {
+  const dueRows = await listDueActiveSipsDb(today);
+  const userMap = new Map();
+  for (const u of users) {
+    if (u?.id !== undefined) userMap.set(String(u.id), u);
+  }
+  for (const row of dueRows) {
+    const uid = String(row.user_id);
+    let user = userMap.get(uid);
+    if (!user && typeof getUserSession === 'function') {
+      user = await getUserSession(row.user_id);
+      if (user) userMap.set(uid, user);
+    }
+    if (!user) continue;
+    if (!Array.isArray(user.sipPlans)) user.sipPlans = [];
+    if (!user.sipPlans.some((p) => p.sipCode === row.sip_code)) {
+      user.sipPlans.push({
+        id: row.id,
+        sipCode: row.sip_code,
+        fundId: row.fund_id,
+        fundName: row.fund_name,
+        frequency: row.frequency || 'MONTHLY',
+        installmentAmount: Number(row.installment_amount) || 0,
+        sipDay: parseInt(row.sip_day, 10) || 10,
+        durationMonths: parseInt(row.duration_months, 10) || 36,
+        expectedReturn: Number(row.expected_return) || 12,
+        status: row.status || 'ACTIVE',
+        installmentsPaid: parseInt(row.installments_paid, 10) || 0,
+        totalInvested: Number(row.total_invested) || 0,
+        unitsAllocated: Number(row.units_allocated) || 0,
+        nextInstallmentDate: row.next_installment_date
+          ? new Date(row.next_installment_date).toISOString().split('T')[0]
+          : today,
+        startDate: row.start_date ? new Date(row.start_date).toISOString().split('T')[0] : null
+      });
+    }
+  }
+  return processDueSips({
+    users: Array.from(userMap.values()),
+    funds,
+    getNav,
+    today
+  });
+}
+
+module.exports = { processDueSips, processDueSipsFromDb, advanceDate };

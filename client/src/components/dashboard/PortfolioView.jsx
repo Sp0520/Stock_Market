@@ -689,6 +689,42 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                       <span className="text-sm font-bold text-rose-300">{formatINR(taxReport.summary.estimatedTotalTax)}</span>
                     </div>
                   </div>
+                  {taxReport.taxLossHarvesting && (
+                    <div className="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider font-mono">
+                          Tax-Loss Harvesting Simulator
+                        </span>
+                        <span className="text-xs font-mono font-bold text-emerald-400">
+                          Est. Savings: {formatINR(taxReport.taxLossHarvesting.estimatedTaxSavings)}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+                        <div className="text-slate-300">
+                          ST Loss Pool: <strong className="text-white">{formatINR(taxReport.taxLossHarvesting.harvestableStLoss)}</strong>
+                        </div>
+                        <div className="text-slate-300">
+                          LT Loss Pool: <strong className="text-white">{formatINR(taxReport.taxLossHarvesting.harvestableLtLoss)}</strong>
+                        </div>
+                        <div className="text-slate-300">
+                          Candidates: <strong className="text-white">{taxReport.taxLossHarvesting.candidateCount}</strong>
+                        </div>
+                      </div>
+                      {taxReport.taxLossHarvesting.candidates?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {taxReport.taxLossHarvesting.candidates.slice(0, 5).map((c) => (
+                            <span
+                              key={`${c.symbol}_${c.taxTerm}`}
+                              className="px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700/70 text-[10px] font-mono text-slate-200"
+                            >
+                              {c.symbol} ({c.taxTerm}): {formatINR(c.unrealizedLoss)} → saves {formatINR(c.estimatedTaxShield)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="text-[10px] text-slate-400">{taxReport.taxLossHarvesting.note}</p>
+                    </div>
+                  )}
                   <p className="text-[10px] text-slate-400">{taxReport.disclaimer}</p>
                 </div>
               )}

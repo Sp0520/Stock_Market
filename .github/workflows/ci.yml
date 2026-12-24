@@ -33,6 +33,10 @@ jobs:
         working-directory: client
         run: npm ci
 
+      - name: Run frontend unit tests
+        working-directory: client
+        run: npm test
+
       - name: Lint frontend (zero warnings enforced)
         working-directory: client
         run: npm run lint -- --max-warnings=0

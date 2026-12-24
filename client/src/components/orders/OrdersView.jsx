@@ -18,6 +18,7 @@ export const OrdersView = () => {
     side: 'SELL',
     triggerType: 'STOP_LOSS',
     triggerPrice: '',
+    trailPercent: '2',
     qty: '1'
   });
 
@@ -43,6 +44,7 @@ export const OrdersView = () => {
         side: trigForm.side,
         triggerType: trigForm.triggerType,
         triggerPrice: Number(trigForm.triggerPrice),
+        trailPercent: trigForm.triggerType === 'TRAILING_SL' ? Number(trigForm.trailPercent) : undefined,
         qty: Number(trigForm.qty)
       });
       toast.success(res.message || 'Trigger order placed.');
@@ -583,7 +585,7 @@ export const OrdersView = () => {
             <span className="text-[10px] font-mono text-slate-400">Evaluated server-side on every market tick</span>
           </div>
 
-          <form onSubmit={handleCreateTrigger} className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+          <form onSubmit={handleCreateTrigger} className={`grid grid-cols-2 ${trigForm.triggerType === 'TRAILING_SL' ? 'sm:grid-cols-7' : 'sm:grid-cols-6'} gap-2.5`}>
             <input
               type="text"
               required
@@ -598,6 +600,7 @@ export const OrdersView = () => {
               className="glass-input px-3 py-2 text-xs text-white bg-slate-950"
             >
               <option value="STOP_LOSS">Stop-Loss</option>
+              <option value="TRAILING_SL">Trailing SL</option>
               <option value="TARGET">Target</option>
               <option value="GTT">GTT</option>
             </select>
@@ -619,6 +622,19 @@ export const OrdersView = () => {
               placeholder="Trigger ₹"
               className="glass-input px-3 py-2 text-xs text-white font-mono"
             />
+            {trigForm.triggerType === 'TRAILING_SL' && (
+              <input
+                type="number"
+                required
+                step="0.1"
+                min="0.1"
+                max="50"
+                value={trigForm.trailPercent}
+                onChange={(e) => setTrigForm((p) => ({ ...p, trailPercent: e.target.value }))}
+                placeholder="Trail %"
+                className="glass-input px-3 py-2 text-xs text-white font-mono"
+              />
+            )}
             <input
               type="number"
               required

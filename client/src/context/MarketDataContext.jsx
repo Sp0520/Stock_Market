@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { getApiBaseUrl } from '../services/api.js';
+import { createSseTicketApi } from '../services/api/auth.js';
 import { useToast } from '../components/common/ToastProvider.jsx';
 
 const ALERTS_STORAGE_KEY = 'finnexa_price_alerts';
@@ -121,76 +122,89 @@ export function MarketDataProvider({ enabled = true, children }) {
     if (!enabled || typeof EventSource === 'undefined') return undefined;
 
     let es = null;
-    try {
-      const token = (() => {
-        try {
-          return localStorage.getItem('authToken') || '';
-        } catch {
-          return '';
-        }
-      })();
-      const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-      es = new EventSource(`${getApiBaseUrl()}/stream/market${qs}`);
+    let cancelled = false;
 
-      es.addEventListener('trigger', (event) => {
-        try {
-          const order = JSON.parse(event.data);
-          if (!order?.id) return;
-          setLiveTriggers((prev) => [order, ...prev.filter((t) => t.id !== order.id)].slice(0, 20));
-          toastRef.current?.success(
-            `${order.triggerType || 'GTT'} ${order.side} Triggered: ${order.symbol} @ ₹${Number(order.triggeredPrice || order.triggerPrice).toLocaleString('en-IN')}`,
-            6500
-          );
-        } catch {
-          // ignore malformed trigger payload
-        }
-      });
+    const connect = async () => {
+      let qs = '';
+      try {
+        const ticket = await createSseTicketApi().catch(() => null);
+        if (ticket) qs = `?ticket=${encodeURIComponent(ticket)}`;
+      } catch {
+        qs = '';
+      }
+      if (cancelled) return;
 
-      es.addEventListener('sip', (event) => {
-        try {
-          const ev = JSON.parse(event.data);
-          if (!ev?.sipCode) return;
-          setLiveSipEvents((prev) => [ev, ...prev.filter((s) => `${s.sipCode}_${s.nextInstallmentDate}` !== `${ev.sipCode}_${ev.nextInstallmentDate}`)].slice(0, 20));
-          toastRef.current?.info(
-            `Auto-SIP Executed: ${ev.sipCode} — ₹${Number(ev.amount || 0).toLocaleString('en-IN')} invested in ${ev.fundName}`,
-            6500
-          );
-        } catch {
-          // ignore malformed sip payload
-        }
-      });
+      try {
+        es = new EventSource(`${getApiBaseUrl()}/stream/market${qs}`);
 
-      es.addEventListener('tick', (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-          const stocksMap = {};
-          if (Array.isArray(payload.stocks)) {
-            for (const s of payload.stocks) {
-              stocksMap[normalizeSym(s.symbol)] = s;
-            }
+        es.addEventListener('trigger', (event) => {
+          try {
+            const order = JSON.parse(event.data);
+            if (!order?.id) return;
+            setLiveTriggers((prev) => [order, ...prev.filter((t) => t.id !== order.id)].slice(0, 20));
+            const statusSuffix = order.executionStatus === 'EXECUTED'
+              ? ' (auto-executed)'
+              : order.executionStatus === 'FAILED'
+                ? ' (auto-exec skipped)'
+                : '';
+            toastRef.current?.success(
+              `${order.triggerType || 'GTT'} ${order.side} Triggered: ${order.symbol} @ ₹${Number(order.triggeredPrice || order.triggerPrice).toLocaleString('en-IN')}${statusSuffix}`,
+              6500
+            );
+          } catch {
+            // ignore malformed trigger payload
           }
-          setState({
-            connected: true,
-            dataMode: payload.dataMode || 'SIMULATED',
-            marketStatus: payload.marketStatus || null,
-            indices: payload.indices || null,
-            stocksMap,
-            lastUpdated: payload.timestamp || new Date().toISOString()
-          });
-          evaluateAlerts(stocksMap);
-        } catch {
-          // ignore malformed tick
-        }
-      });
+        });
 
-      es.onerror = () => {
-        setState((prev) => ({ ...prev, connected: false }));
-      };
-    } catch {
-      return undefined;
-    }
+        es.addEventListener('sip', (event) => {
+          try {
+            const ev = JSON.parse(event.data);
+            if (!ev?.sipCode) return;
+            setLiveSipEvents((prev) => [ev, ...prev.filter((s) => `${s.sipCode}_${s.nextInstallmentDate}` !== `${ev.sipCode}_${ev.nextInstallmentDate}`)].slice(0, 20));
+            toastRef.current?.info(
+              `Auto-SIP Executed: ${ev.sipCode} — ₹${Number(ev.amount || 0).toLocaleString('en-IN')} invested in ${ev.fundName}`,
+              6500
+            );
+          } catch {
+            // ignore malformed sip payload
+          }
+        });
+
+        es.addEventListener('tick', (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            const stocksMap = {};
+            if (Array.isArray(payload.stocks)) {
+              for (const s of payload.stocks) {
+                stocksMap[normalizeSym(s.symbol)] = s;
+              }
+            }
+            setState({
+              connected: true,
+              dataMode: payload.dataMode || 'SIMULATED',
+              marketStatus: payload.marketStatus || null,
+              indices: payload.indices || null,
+              stocksMap,
+              lastUpdated: payload.timestamp || new Date().toISOString()
+            });
+            evaluateAlerts(stocksMap);
+          } catch {
+            // ignore malformed tick
+          }
+        });
+
+        es.onerror = () => {
+          setState((prev) => ({ ...prev, connected: false }));
+        };
+      } catch {
+        // ignore EventSource initialization errors
+      }
+    };
+
+    connect();
 
     return () => {
+      cancelled = true;
       if (es) es.close();
     };
   }, [enabled, evaluateAlerts]);

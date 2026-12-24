@@ -45,7 +45,7 @@ function createChallenge(purpose, identifier, { ttlMs = DEFAULT_TTL_MS, cooldown
 }
 
 /**
- * Verifies an OTP challenge synchronously from memory (and optionally hydrates from DB).
+ * Verifies an OTP challenge synchronously from memory.
  */
 function verifyChallenge(purpose, identifier, rawOtp) {
   const otp = String(rawOtp || '').trim();
@@ -59,19 +59,62 @@ function verifyChallenge(purpose, identifier, rawOtp) {
   }
   if (Date.now() > record.expiresAt) {
     OTP_STORE.delete(key);
+    db.query('DELETE FROM otp_challenges WHERE challenge_key = ?', [key]).catch(() => {});
     return { ok: false, message: 'OTP has expired. Please request a new OTP.' };
   }
   record.attempts += 1;
   if (record.attempts > MAX_ATTEMPTS) {
     OTP_STORE.delete(key);
+    db.query('DELETE FROM otp_challenges WHERE challenge_key = ?', [key]).catch(() => {});
     return { ok: false, message: 'Too many invalid OTP attempts. Please request a new OTP.' };
   }
   if (!bcrypt.compareSync(otp, record.otpHash)) {
+    db.query('UPDATE otp_challenges SET attempts = ? WHERE challenge_key = ?', [record.attempts, key]).catch(() => {});
     return { ok: false, message: 'Incorrect OTP. Please check and try again.' };
   }
   OTP_STORE.delete(key);
   db.query('DELETE FROM otp_challenges WHERE challenge_key = ?', [key]).catch(() => {});
   return { ok: true };
+}
+
+/**
+ * Verifies an OTP challenge against memory first, falling back to MySQL otp_challenges
+ * so OTP verification survives restarts and works across multiple server instances.
+ */
+async function verifyChallengePersistent(purpose, identifier, rawOtp) {
+  const otp = String(rawOtp || '').trim();
+  if (!/^\d{6}$/.test(otp)) {
+    return { ok: false, message: 'Please enter a valid 6-digit OTP.' };
+  }
+  const key = makeChallengeKey(purpose, identifier);
+  if (OTP_STORE.has(key)) {
+    return verifyChallenge(purpose, identifier, otp);
+  }
+  try {
+    const [rows] = await db.query(
+      'SELECT otp_hash, expires_at, attempts, last_sent_at FROM otp_challenges WHERE challenge_key = ? LIMIT 1',
+      [key]
+    );
+    if (!Array.isArray(rows) || !rows[0]) {
+      return { ok: false, message: 'OTP not requested or expired. Please request a new OTP.' };
+    }
+    const row = rows[0];
+    const record = {
+      otpHash: String(row.otp_hash || ''),
+      expiresAt: Number(row.expires_at) || 0,
+      attempts: Number(row.attempts) || 0,
+      lastSentAt: Number(row.last_sent_at) || 0
+    };
+    if (Date.now() > record.expiresAt) {
+      db.query('DELETE FROM otp_challenges WHERE challenge_key = ?', [key]).catch(() => {});
+      return { ok: false, message: 'OTP has expired. Please request a new OTP.' };
+    }
+    OTP_STORE.set(key, record);
+    return verifyChallenge(purpose, identifier, otp);
+  } catch (err) {
+    logger.debug('OTP DB lookup skipped', { reason: err.message });
+    return { ok: false, message: 'OTP not requested or expired. Please request a new OTP.' };
+  }
 }
 
 function clearOtpStoreForTests() {
@@ -82,5 +125,6 @@ module.exports = {
   makeChallengeKey,
   createChallenge,
   verifyChallenge,
+  verifyChallengePersistent,
   clearOtpStoreForTests
 };

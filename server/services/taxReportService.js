@@ -66,6 +66,36 @@ function computeTaxReport(holdings = [], stocksDatabase = [], now = new Date()) 
   const estimatedStcgTax = Number((taxableStcg * STCG_RATE).toFixed(2));
   const estimatedLtcgTax = Number((taxableLtcg * LTCG_RATE).toFixed(2));
 
+  // Tax-Loss Harvesting Simulator (Indian Income Tax Act allows offsetting STCL against STCG/LTCG, LTCL against LTCG)
+  const losingShortTerm = lots.filter((l) => l.taxTerm === 'STCG' && l.unrealizedGain < 0);
+  const losingLongTerm = lots.filter((l) => l.taxTerm === 'LTCG' && l.unrealizedGain < 0);
+  const stcgPositive = lots.filter((l) => l.taxTerm === 'STCG' && l.unrealizedGain > 0).reduce((s, l) => s + l.unrealizedGain, 0);
+  const ltcgPositive = lots.filter((l) => l.taxTerm === 'LTCG' && l.unrealizedGain > 0).reduce((s, l) => s + l.unrealizedGain, 0);
+
+  const harvestableStLoss = Math.abs(losingShortTerm.reduce((s, l) => s + l.unrealizedGain, 0));
+  const harvestableLtLoss = Math.abs(losingLongTerm.reduce((s, l) => s + l.unrealizedGain, 0));
+  const stOffsetAgainstSt = Math.min(harvestableStLoss, stcgPositive);
+  const stOffsetRemaining = Math.max(0, harvestableStLoss - stOffsetAgainstSt);
+  const ltcgTaxableBefore = Math.max(0, ltcgPositive - LTCG_EXEMPTION_INR);
+  const ltOffsetFromSt = Math.min(stOffsetRemaining, ltcgTaxableBefore);
+  const ltOffsetFromLt = Math.min(harvestableLtLoss, Math.max(0, ltcgTaxableBefore - ltOffsetFromSt));
+  const estimatedHarvestSavings = Number(
+    (stOffsetAgainstSt * STCG_RATE + (ltOffsetFromSt + ltOffsetFromLt) * LTCG_RATE).toFixed(2)
+  );
+
+  const candidates = [...losingShortTerm, ...losingLongTerm]
+    .sort((a, b) => a.unrealizedGain - b.unrealizedGain)
+    .slice(0, 8)
+    .map((l) => ({
+      symbol: l.symbol,
+      qty: l.qty,
+      taxTerm: l.taxTerm,
+      unrealizedLoss: l.unrealizedGain,
+      estimatedTaxShield: Number(
+        (Math.abs(l.unrealizedGain) * (l.taxTerm === 'STCG' ? STCG_RATE : LTCG_RATE)).toFixed(2)
+      )
+    }));
+
   return {
     generatedAt: now.toISOString(),
     disclaimer: 'Estimated unrealized capital gains only. Consult a Chartered Accountant for actual tax filing.',
@@ -83,6 +113,14 @@ function computeTaxReport(holdings = [], stocksDatabase = [], now = new Date()) 
       estimatedStcgTax,
       estimatedLtcgTax,
       estimatedTotalTax: Number((estimatedStcgTax + estimatedLtcgTax).toFixed(2))
+    },
+    taxLossHarvesting: {
+      harvestableStLoss: Number(harvestableStLoss.toFixed(2)),
+      harvestableLtLoss: Number(harvestableLtLoss.toFixed(2)),
+      estimatedTaxSavings: estimatedHarvestSavings,
+      candidateCount: candidates.length,
+      candidates,
+      note: 'India has no statutory wash-sale rule for equities; remember T+1 settlement & brokerage/STT impact before re-buying.'
     },
     lots
   };

@@ -81,11 +81,13 @@ const {
 } = require('./services/dataRepo');
 const { hydrateUserExtendedDataFromDb } = require('./services/portfolioHydrator');
 const { computePortfolioXirr } = require('./services/xirrService');
-const { processDueSips } = require('./services/sipScheduler');
+const { processDueSipsFromDb } = require('./services/sipScheduler');
 const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const { gzipCompression } = require('./middleware/compression');
-const { revokeToken } = require('./utils/tokenRevocation');
+const { revokeToken, isTokenRevokedPersistent } = require('./utils/tokenRevocation');
+const { issueSseTicket, consumeSseTicket } = require('./utils/sseTickets');
+const { hydrateTriggersFromDb, registerTriggerExecutor } = require('./services/orderTriggers');
 const { mapWithConcurrency, createCircuitBreaker } = require('./utils/concurrency');
 const triggersRouter = require('./routes/triggers');
 const logosRouter = require('./routes/logos');
@@ -95,7 +97,7 @@ const createHealthRouter = require('./routes/health');
 const createNewsRouter = require('./routes/news');
 const createFnoRouter = require('./routes/fno');
 const createBrokerRouter = require('./routes/broker');
-const { createChallenge: createOtpChallenge, verifyChallenge: verifyOtpChallenge } = require('./utils/otpStore');
+const { createChallenge: createOtpChallenge, verifyChallengePersistent: verifyOtpChallengePersistent } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
   if (!mcCr || mcCr <= 0) return 'BSE Listed';
@@ -214,8 +216,14 @@ app.use('/api/auth/reset-password', authRateLimiter);
 // Modular Health Check & Market Status Endpoint
 app.use('/api', createHealthRouter());
 
+// Issue short-lived single-use SSE ticket so raw JWTs never appear in query strings or server logs
+app.post('/api/stream/ticket', authenticateToken, (req, res) => {
+  const { ticket, expiresInSec } = issueSseTicket(req.user.id);
+  res.json({ success: true, ticket, expiresInSec });
+});
+
 // Real-Time Server-Sent Events (SSE) Market Tick Stream
-app.get('/api/stream/market', (req, res) => {
+app.get('/api/stream/market', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -247,13 +255,19 @@ app.get('/api/stream/market', (req, res) => {
   const onTick = (payload) => sendPayload(payload);
   marketEvents.on('tick', onTick);
 
-  // Resolve optional authenticated user from query token for private trigger notifications
+  // Resolve optional authenticated user via short-lived single-use ticket (preferred)
+  // or legacy query token (now strictly checked against persistent token revocation)
   let streamUserId = null;
+  const queryTicket = typeof req.query?.ticket === 'string' ? req.query.ticket.trim() : '';
   const queryToken = typeof req.query?.token === 'string' ? req.query.token.trim() : '';
-  if (queryToken) {
+  if (queryTicket) {
+    streamUserId = consumeSseTicket(queryTicket);
+  } else if (queryToken) {
     try {
-      const decoded = jwt.verify(queryToken, JWT_SECRET);
-      streamUserId = decoded?.id ?? null;
+      if (!(await isTokenRevokedPersistent(queryToken))) {
+        const decoded = jwt.verify(queryToken, JWT_SECRET);
+        streamUserId = decoded?.id ?? null;
+      }
     } catch {
       streamUserId = null;
     }
@@ -269,7 +283,11 @@ app.get('/api/stream/market', (req, res) => {
         triggerType: order.triggerType,
         triggerPrice: order.triggerPrice,
         triggeredPrice: order.triggeredPrice,
+        trailPercent: order.trailPercent,
         qty: order.qty,
+        executionStatus: order.executionStatus,
+        executionOrderId: order.executionOrderId,
+        executionMessage: order.executionMessage,
         triggeredAt: order.triggeredAt
       })}\n\n`);
     } catch {
@@ -821,13 +839,99 @@ if (NODE_ENV !== 'test') {
   if (stockRefreshTimer.unref) stockRefreshTimer.unref();
 
   sipSchedulerTimer = setInterval(() => {
-    processDueSips({
+    processDueSipsFromDb({
+      getUserSession: async (uid) => getUserSessionData(uid),
       users: IN_MEMORY_USERS,
       funds: IN_MEMORY_MUTUAL_FUNDS,
       getNav: getLiveFundNav
     }).catch((err) => logger.warn('Auto-SIP scheduler tick failed', { message: err?.message }));
   }, 60 * 60 * 1000); // check hourly
   if (sipSchedulerTimer.unref) sipSchedulerTimer.unref();
+
+  // Auto-execute triggered GTT / Stop-Loss / Target / Trailing SL orders in paper session
+  registerTriggerExecutor(async (order) => {
+    const session = getUserSessionData(order.userId);
+    if (!session) return { executed: false, message: 'User session unavailable.' };
+    const price = Number(order.limitPrice || order.triggeredPrice || order.triggerPrice);
+    const qty = parseInt(order.qty, 10) || 0;
+    if (!Number.isFinite(price) || price <= 0 || qty <= 0) {
+      return { executed: false, message: 'Invalid execution price or quantity.' };
+    }
+    const gross = Number((price * qty).toFixed(2));
+    const orderId = `ORD_TRG_${Date.now().toString(36).toUpperCase()}_${order.id.slice(-4)}`;
+    if (!Array.isArray(session.holdings)) session.holdings = [];
+    if (!Array.isArray(session.orders)) session.orders = [];
+    if (!Array.isArray(session.transactions)) session.transactions = [];
+
+    if (order.side === 'BUY') {
+      if ((Number(session.availableBalance) || 0) < gross) {
+        return { executed: false, message: `Insufficient balance (need ₹${gross.toFixed(2)}).` };
+      }
+      session.availableBalance = Number((session.availableBalance - gross).toFixed(2));
+      const existing = session.holdings.find((h) => String(h.symbol || h.stock_name || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === order.symbol);
+      if (existing) {
+        const oldQty = Number(existing.qty) || 0;
+        const oldAvg = Number(existing.avgPrice ?? existing.purchase_price ?? price);
+        const newQty = oldQty + qty;
+        existing.qty = newQty;
+        existing.avgPrice = Number((((oldQty * oldAvg) + gross) / newQty).toFixed(2));
+        existing.purchase_price = existing.avgPrice;
+      } else {
+        session.holdings.push({
+          symbol: order.symbol,
+          stock_name: order.symbol,
+          qty,
+          avgPrice: price,
+          purchase_price: price,
+          currentPrice: price,
+          purchase_date: new Date().toISOString().split('T')[0]
+        });
+      }
+      session.transactions.unshift({
+        id: `TXN_${orderId}`,
+        payment_id: orderId,
+        payment_date: new Date().toISOString(),
+        description: `Auto-Trigger ${order.triggerType} BUY: ${qty} ${order.symbol} @ ₹${price}`,
+        debit: gross,
+        credit: 0,
+        status: 'COMPLETED'
+      });
+    } else {
+      const existing = session.holdings.find((h) => String(h.symbol || h.stock_name || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === order.symbol);
+      const heldQty = Number(existing?.qty) || 0;
+      if (!existing || heldQty < qty) {
+        return { executed: false, message: `Insufficient holdings (have ${heldQty}, need ${qty}).` };
+      }
+      existing.qty = heldQty - qty;
+      if (existing.qty === 0) {
+        session.holdings = session.holdings.filter((h) => h !== existing);
+      }
+      session.availableBalance = Number(((Number(session.availableBalance) || 0) + gross).toFixed(2));
+      session.transactions.unshift({
+        id: `TXN_${orderId}`,
+        payment_id: orderId,
+        payment_date: new Date().toISOString(),
+        description: `Auto-Trigger ${order.triggerType} SELL: ${qty} ${order.symbol} @ ₹${price}`,
+        debit: 0,
+        credit: gross,
+        status: 'COMPLETED'
+      });
+    }
+
+    session.orders.unshift({
+      id: orderId,
+      symbol: order.symbol,
+      side: order.side,
+      orderType: order.limitPrice ? 'LIMIT' : 'MARKET',
+      qty,
+      price,
+      total: gross,
+      status: 'EXECUTED',
+      source: `TRIGGER:${order.triggerType}`,
+      timestamp: new Date().toISOString()
+    });
+    return { executed: true, orderId, message: `Auto-executed ${order.side} ${qty} ${order.symbol} @ ₹${price}.` };
+  });
 }
 
 // === AUTH VALIDATORS & OTP ENGINE ===
@@ -1257,7 +1361,7 @@ app.post('/api/auth/signup', async (req, res) => {
     return res.status(400).json({ success: false, message: "Password must be at least 6 characters long" });
   }
 
-  const otpCheck = verifyOtpChallenge('SIGNUP', `${email}|${mobile_number}`, otp);
+  const otpCheck = await verifyOtpChallengePersistent('SIGNUP', `${email}|${mobile_number}`, otp);
   if (!otpCheck.ok) {
     return res.status(400).json({ success: false, message: otpCheck.message });
   }
@@ -1414,7 +1518,7 @@ app.post('/api/auth/login', async (req, res) => {
       if (!bcrypt.compareSync(password, ADMIN_ACCOUNT.password)) {
         return res.status(401).json({ success: false, message: "Invalid admin password" });
       }
-      const otpCheck = verifyOtpChallenge('LOGIN', loginIdentifier, otp);
+      const otpCheck = await verifyOtpChallengePersistent('LOGIN', loginIdentifier, otp);
       if (!otpCheck.ok) {
         return res.status(401).json({ success: false, message: otpCheck.message });
       }
@@ -1461,7 +1565,7 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ success: false, message: "Invalid password" });
     }
 
-    const otpCheck = verifyOtpChallenge('LOGIN', loginIdentifier, otp);
+    const otpCheck = await verifyOtpChallengePersistent('LOGIN', loginIdentifier, otp);
     if (!otpCheck.ok) {
       return res.status(401).json({ success: false, message: otpCheck.message });
     }
@@ -1633,7 +1737,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
     return res.status(400).json({ success: false, message: 'Passwords do not match.' });
   }
 
-  const otpCheck = verifyOtpChallenge('PASSWORD_RESET', parsed.value, otp);
+  const otpCheck = await verifyOtpChallengePersistent('PASSWORD_RESET', parsed.value, otp);
   if (!otpCheck.ok) {
     return res.status(400).json({ success: false, message: otpCheck.message });
   }
@@ -4418,8 +4522,10 @@ if (require.main === module) {
       env: NODE_ENV,
       version: APP_VERSION
     });
-    // Best-effort idempotent schema sync (safe no-op if DB is offline)
-    ensureExtendedSchema().catch(() => {});
+    // Best-effort idempotent schema sync & active trigger hydration (safe no-op if DB is offline)
+    ensureExtendedSchema()
+      .then(() => hydrateTriggersFromDb())
+      .catch(() => {});
   });
 
   const gracefulShutdown = (signal) => {

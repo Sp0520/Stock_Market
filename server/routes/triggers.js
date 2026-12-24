@@ -23,6 +23,8 @@ router.post('/', authenticateToken, async (req, res) => {
       triggerType: req.body.triggerType,
       triggerPrice: req.body.triggerPrice,
       limitPrice: req.body.limitPrice,
+      trailPercent: req.body.trailPercent,
+      autoExecute: req.body.autoExecute !== false,
       qty: req.body.qty
     });
     await logAuditEvent({
@@ -36,12 +38,14 @@ router.post('/', authenticateToken, async (req, res) => {
         side: order.side,
         triggerType: order.triggerType,
         triggerPrice: order.triggerPrice,
+        trailPercent: order.trailPercent,
         qty: order.qty
       }
     });
+    const suffix = order.trailPercent ? ` (trail ${order.trailPercent}%)` : '';
     res.status(201).json({
       success: true,
-      message: `${order.triggerType} ${order.side} trigger placed for ${order.qty} ${order.symbol} @ ₹${order.triggerPrice}.`,
+      message: `${order.triggerType} ${order.side} trigger placed for ${order.qty} ${order.symbol} @ ₹${order.triggerPrice}${suffix}.`,
       data: order
     });
   } catch (err) {

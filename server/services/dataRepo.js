@@ -123,16 +123,6 @@ async function deleteIpoDb(id) {
   }
 }
 
-module.exports = {
-  listAnnouncementsDb,
-  insertAnnouncementDb,
-  deleteAnnouncementDb,
-  upsertRazorpayOrderDb,
-  markRazorpayOrderPaidDb,
-  persistIpoDb,
-  deleteIpoDb
-};
-
 async function upsertSipPlanDb(userId, plan) {
   if (!plan?.sipCode) return false;
   try {
@@ -361,12 +351,119 @@ async function getInvestorProfileDb(userId) {
   }
 }
 
-module.exports.upsertSipPlanDb = upsertSipPlanDb;
-module.exports.listSipPlansDb = listSipPlansDb;
-module.exports.persistIpoApplicationDb = persistIpoApplicationDb;
-module.exports.persistBankAccountDb = persistBankAccountDb;
-module.exports.persistMutualFundHoldingDb = persistMutualFundHoldingDb;
-module.exports.deleteMutualFundHoldingDb = deleteMutualFundHoldingDb;
-module.exports.persistFnoPositionDb = persistFnoPositionDb;
-module.exports.upsertInvestorProfileDb = upsertInvestorProfileDb;
-module.exports.getInvestorProfileDb = getInvestorProfileDb;
+async function upsertTriggerOrderDb(order) {
+  if (!order?.id) return false;
+  try {
+    await db.query(
+      `INSERT INTO order_triggers (
+         id, user_id, symbol, side, trigger_type, \`condition\`,
+         trigger_price, limit_price, trail_percent, watermark_price, qty,
+         status, triggered_at, triggered_price, cancelled_at,
+         execution_status, execution_order_id, execution_message, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         trigger_price = VALUES(trigger_price),
+         watermark_price = VALUES(watermark_price),
+         status = VALUES(status),
+         triggered_at = VALUES(triggered_at),
+         triggered_price = VALUES(triggered_price),
+         cancelled_at = VALUES(cancelled_at),
+         execution_status = VALUES(execution_status),
+         execution_order_id = VALUES(execution_order_id),
+         execution_message = VALUES(execution_message)`,
+      [
+        order.id,
+        order.userId,
+        order.symbol,
+        order.side,
+        order.triggerType,
+        order.condition,
+        Number(order.triggerPrice) || 0,
+        order.limitPrice !== null && order.limitPrice !== undefined ? Number(order.limitPrice) : null,
+        order.trailPercent !== null && order.trailPercent !== undefined ? Number(order.trailPercent) : null,
+        order.watermarkPrice !== null && order.watermarkPrice !== undefined ? Number(order.watermarkPrice) : null,
+        parseInt(order.qty, 10) || 1,
+        order.status || 'ACTIVE',
+        order.triggeredAt ? new Date(order.triggeredAt) : null,
+        order.triggeredPrice !== null && order.triggeredPrice !== undefined ? Number(order.triggeredPrice) : null,
+        order.cancelledAt ? new Date(order.cancelledAt) : null,
+        order.executionStatus || null,
+        order.executionOrderId || null,
+        order.executionMessage ? String(order.executionMessage).slice(0, 255) : null,
+        order.createdAt ? new Date(order.createdAt) : new Date()
+      ]
+    );
+    return true;
+  } catch (err) {
+    logger.debug('Trigger order DB upsert skipped', { reason: err.message });
+    return false;
+  }
+}
+
+async function listActiveTriggersDb() {
+  try {
+    const [rows] = await db.query(
+      "SELECT * FROM order_triggers WHERE status = 'ACTIVE' ORDER BY created_at DESC LIMIT 500"
+    );
+    if (!Array.isArray(rows)) return [];
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      symbol: r.symbol,
+      side: r.side,
+      triggerType: r.trigger_type,
+      condition: r.condition,
+      triggerPrice: Number(r.trigger_price),
+      limitPrice: r.limit_price !== null ? Number(r.limit_price) : null,
+      trailPercent: r.trail_percent !== null ? Number(r.trail_percent) : null,
+      watermarkPrice: r.watermark_price !== null ? Number(r.watermark_price) : null,
+      qty: parseInt(r.qty, 10) || 1,
+      status: r.status,
+      autoExecute: true,
+      createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+      triggeredAt: r.triggered_at ? new Date(r.triggered_at).toISOString() : null,
+      triggeredPrice: r.triggered_price !== null ? Number(r.triggered_price) : null,
+      executionStatus: r.execution_status || null,
+      executionOrderId: r.execution_order_id || null,
+      executionMessage: r.execution_message || null
+    }));
+  } catch (err) {
+    logger.debug('Active triggers DB read skipped', { reason: err.message });
+    return [];
+  }
+}
+
+async function listDueActiveSipsDb(today = new Date().toISOString().split('T')[0]) {
+  try {
+    const [rows] = await db.query(
+      "SELECT * FROM sip_plans WHERE status = 'ACTIVE' AND next_installment_date IS NOT NULL AND next_installment_date <= ? ORDER BY next_installment_date ASC LIMIT 200",
+      [today]
+    );
+    return Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    logger.debug('Due SIP plans DB read skipped', { reason: err.message });
+    return [];
+  }
+}
+
+module.exports = {
+  listAnnouncementsDb,
+  insertAnnouncementDb,
+  deleteAnnouncementDb,
+  upsertRazorpayOrderDb,
+  markRazorpayOrderPaidDb,
+  persistIpoDb,
+  deleteIpoDb,
+  upsertSipPlanDb,
+  listSipPlansDb,
+  listDueActiveSipsDb,
+  persistIpoApplicationDb,
+  persistBankAccountDb,
+  persistMutualFundHoldingDb,
+  deleteMutualFundHoldingDb,
+  persistFnoPositionDb,
+  upsertInvestorProfileDb,
+  getInvestorProfileDb,
+  upsertTriggerOrderDb,
+  listActiveTriggersDb
+};

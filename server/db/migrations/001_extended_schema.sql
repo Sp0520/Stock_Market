@@ -181,3 +181,28 @@ CREATE TABLE IF NOT EXISTS user_investor_profiles (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_triggers (
+  id VARCHAR(40) PRIMARY KEY,
+  user_id INT NOT NULL,
+  symbol VARCHAR(40) NOT NULL,
+  side ENUM('BUY', 'SELL') NOT NULL,
+  trigger_type ENUM('STOP_LOSS', 'TARGET', 'GTT', 'TRAILING_SL') NOT NULL,
+  `condition` ENUM('GTE', 'LTE') NOT NULL,
+  trigger_price DECIMAL(12, 2) NOT NULL,
+  limit_price DECIMAL(12, 2) NULL,
+  trail_percent DECIMAL(6, 3) NULL,
+  watermark_price DECIMAL(12, 2) NULL,
+  qty INT NOT NULL,
+  status ENUM('ACTIVE', 'TRIGGERED', 'CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+  triggered_at DATETIME NULL,
+  triggered_price DECIMAL(12, 2) NULL,
+  cancelled_at DATETIME NULL,
+  execution_status VARCHAR(32) NULL,
+  execution_order_id VARCHAR(80) NULL,
+  execution_message VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_triggers_user (user_id),
+  INDEX idx_triggers_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -69,8 +69,8 @@ export function NotificationCenter({ onNavigate }) {
     ...mergedTriggers.map((t) => ({
       id: `trg_${t.id}`,
       kind: 'TRIGGER',
-      title: `${t.triggerType} ${t.side}: ${t.symbol}`,
-      body: `${t.qty} shares triggered @ ${formatINR(t.triggeredPrice || t.triggerPrice)}`,
+      title: `${t.triggerType} ${t.side}: ${t.symbol}${t.executionStatus === 'EXECUTED' ? ' • Executed' : ''}`,
+      body: `${t.qty} shares triggered @ ${formatINR(t.triggeredPrice || t.triggerPrice)}${t.executionMessage ? ` — ${t.executionMessage}` : ''}`,
       targetTab: 'orders'
     })),
     ...(liveSipEvents || []).map((s) => ({

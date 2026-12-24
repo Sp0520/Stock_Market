@@ -30,6 +30,7 @@ loadEnvFile();
 
 const NODE_ENV = (process.env.NODE_ENV || 'development').trim().toLowerCase();
 const IS_PRODUCTION = NODE_ENV === 'production';
+const STRICT_ENV = String(process.env.STRICT_ENV || '').trim().toLowerCase() === 'true';
 
 const INSECURE_DEFAULTS = new Set([
   'indian_stock_market_jwt_secret_key_2026',
@@ -39,12 +40,15 @@ const INSECURE_DEFAULTS = new Set([
   'change_this_strong_random_secret'
 ]);
 
-function resolveSecret(envName, devFallback) {
+function resolveSecret(envName, devFallback, { strict = STRICT_ENV, isProduction = IS_PRODUCTION } = {}) {
   const value = (process.env[envName] || '').trim();
-  if (value && !(IS_PRODUCTION && INSECURE_DEFAULTS.has(value))) {
+  if (value && !(isProduction && INSECURE_DEFAULTS.has(value))) {
     return value;
   }
-  if (IS_PRODUCTION) {
+  if (isProduction) {
+    if (strict) {
+      throw new Error(`[SECURITY] ${envName} must be set to a strong non-default value when STRICT_ENV=true in production.`);
+    }
     if (!value) {
       console.warn(`[SECURITY] ${envName} is not set in production! Generating an ephemeral secret — set ${envName} in your environment for persistent sessions.`);
       return crypto.randomBytes(32).toString('hex');
@@ -72,6 +76,7 @@ const ENCRYPTION_KEY_IS_PERSISTENT = Boolean((process.env.ENCRYPTION_KEY || '').
 module.exports = {
   NODE_ENV,
   IS_PRODUCTION,
+  STRICT_ENV,
   PORT: parseInt(process.env.PORT || '5000', 10),
   JWT_SECRET,
   JWT_SECRET_IS_PERSISTENT,

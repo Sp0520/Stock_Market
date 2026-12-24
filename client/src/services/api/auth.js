@@ -40,3 +40,15 @@ export const resetPaperPortfolioApi = async () => {
   });
   return handleApiResponse(res);
 };
+
+export const createSseTicketApi = async () => {
+  const token = localStorage.getItem('authToken');
+  if (!token) return null;
+  const res = await fetch(`${getApiBaseUrl()}/stream/ticket`, {
+    method: 'POST',
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) return null;
+  const json = await res.json();
+  return json?.ticket || null;
+};

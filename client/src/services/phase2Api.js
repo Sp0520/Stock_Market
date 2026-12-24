@@ -33,7 +33,7 @@ export const createTriggerOrderApi = async (payload) => {
     const side = String(payload.side || 'BUY').toUpperCase();
     const triggerType = String(payload.triggerType || 'GTT').toUpperCase();
     const condition =
-      triggerType === 'STOP_LOSS'
+      triggerType === 'STOP_LOSS' || triggerType === 'TRAILING_SL'
         ? side === 'SELL' ? 'LTE' : 'GTE'
         : triggerType === 'TARGET'
           ? side === 'SELL' ? 'GTE' : 'LTE'
@@ -47,6 +47,7 @@ export const createTriggerOrderApi = async (payload) => {
       condition,
       triggerPrice: Number(payload.triggerPrice),
       limitPrice: payload.limitPrice ? Number(payload.limitPrice) : null,
+      trailPercent: triggerType === 'TRAILING_SL' ? Number(payload.trailPercent) || 2 : null,
       qty: Number(payload.qty),
       status: 'ACTIVE',
       createdAt: new Date().toISOString()
