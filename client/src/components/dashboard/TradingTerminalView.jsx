@@ -1054,8 +1054,15 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         required
                         value={quantity}
                         onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                        className="w-full glass-input text-white font-mono"
+                        className={`w-full glass-input text-white font-mono ${
+                          orderType === 'SELL' && quantity > ownedQty ? 'border-rose-500/60 focus:border-rose-400' : ''
+                        }`}
                       />
+                      {orderType === 'SELL' && quantity > ownedQty && (
+                        <p className="text-[10px] font-mono text-rose-400">
+                          You only own {ownedQty} share{ownedQty === 1 ? '' : 's'} of {selectedSymbol}. Click MAX to sell all.
+                        </p>
+                      )}
                       <div className="grid grid-cols-4 gap-1.5 pt-0.5">
                         {[
                           { label: '25%', pct: 0.25 },

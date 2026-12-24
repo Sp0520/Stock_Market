@@ -543,6 +543,64 @@ const syncUserBalanceAndTxnsFromDb = async (userId) => {
           credit: parseFloat(t.credit) || 0
         }));
       }
+      // Sync REAL stock holdings from MySQL so /api/portfolio/unified, /api/ai/insights,
+      // and /api/portfolio/tax-report match /api/portfolio & /api/orders/place exactly
+      try {
+        const [holdingRows] = await db.query(
+          `SELECT stock_name,
+                  SUM(qty) AS qty,
+                  SUM(purchase_price * qty) / SUM(qty) AS avgPrice,
+                  SUM(purchase_price * qty) AS investmentValue
+           FROM stock_details
+           WHERE user_id=? AND status=1
+           GROUP BY stock_name`,
+          [userId]
+        );
+        if (Array.isArray(holdingRows)) {
+          user.holdings = holdingRows
+            .filter((h) => (parseInt(h.qty, 10) || 0) > 0)
+            .map((h) => {
+              const qty = parseInt(h.qty, 10) || 0;
+              const avg = parseFloat(h.avgPrice) || 0;
+              return {
+                stock_name: h.stock_name,
+                symbol: h.stock_name,
+                qty,
+                avgPrice: parseFloat(avg.toFixed(2)),
+                purchase_price: parseFloat(avg.toFixed(2)),
+                investmentValue: parseFloat((parseFloat(h.investmentValue) || qty * avg).toFixed(2)),
+                status: 1
+              };
+            });
+        }
+      } catch (hErr) {
+        logger.debug('Holdings DB sync skipped', { reason: hErr.message });
+      }
+      // Sync REAL executed orders from MySQL as well
+      try {
+        const [orderRows] = await db.query(
+          "SELECT id, symbol, exchange, type, order_category, qty, price, status, executed_price, charges, time FROM orders WHERE user_id=? ORDER BY time DESC LIMIT 100",
+          [userId]
+        );
+        if (Array.isArray(orderRows)) {
+          user.orders = orderRows.map((o) => ({
+            id: `ORD-${o.id}`,
+            symbol: o.symbol,
+            exchange: o.exchange || 'NSE',
+            type: o.type,
+            order_category: o.order_category,
+            orderCategory: o.order_category,
+            qty: parseInt(o.qty, 10) || 0,
+            price: parseFloat(o.price) || 0,
+            status: o.status || 'EXECUTED',
+            executed_price: o.executed_price ? parseFloat(o.executed_price) : parseFloat(o.price) || 0,
+            charges: parseFloat(o.charges) || 0,
+            time: o.time ? new Date(o.time).toISOString() : new Date().toISOString()
+          }));
+        }
+      } catch (oErr) {
+        logger.debug('Orders DB sync skipped', { reason: oErr.message });
+      }
     }
   } catch (err) {
     // DB unavailable or unseeded; keep in-memory session state
