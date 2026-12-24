@@ -7,6 +7,7 @@ import {
   fetchSipPlans, createSipPlan, updateSipStatus, modifySipPlan, 
   fetchSipTransactions, fetchMutualFunds 
 } from '../../services/api.js';
+import { redeemSipPlan } from '../../services/api/wealth.js';
 import { formatINR } from '../../utils/formatters.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
@@ -363,7 +364,34 @@ export const SipView = () => {
                     </button>
                   ) : null}
 
-                  {plan.status !== 'CANCELLED' && (
+                  {plan.status !== 'REDEEMED' && (plan.currentValue || plan.totalInvested) > 0 && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const val = plan.currentValue || plan.totalInvested || 0;
+                        const ok = await confirm({
+                          title: `Withdraw SIP ${plan.sipCode}?`,
+                          message: `This will redeem ${formatINR(val)} from ${plan.fundName} back into your wallet and mark the SIP as REDEEMED.`,
+                          confirmLabel: 'Withdraw to Wallet',
+                          variant: 'danger'
+                        });
+                        if (!ok) return;
+                        try {
+                          const res = await redeemSipPlan(plan.id);
+                          toast.success(res.message || 'SIP redeemed into wallet.');
+                          await loadSipData();
+                        } catch (err) {
+                          toast.error(err.message || 'Failed to redeem SIP.');
+                        }
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-bold transition-all"
+                      title="Withdraw SIP Value to Wallet"
+                    >
+                      Withdraw
+                    </button>
+                  )}
+
+                  {plan.status !== 'CANCELLED' && plan.status !== 'REDEEMED' && (
                     <button
                       onClick={async () => {
                         const ok = await confirm({

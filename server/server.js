@@ -3184,6 +3184,114 @@ app.post('/api/mutual-funds/invest', authenticateToken, async (req, res) => {
   });
 });
 
+app.post('/api/mutual-funds/redeem', authenticateToken, async (req, res) => {
+  const { fundId, amount, redeemAll = false } = req.body || {};
+  if (!fundId) {
+    return res.status(400).json({ success: false, message: "fundId is required to redeem mutual fund units." });
+  }
+
+  const userId = req.user.id;
+  const user = await syncUserBalanceAndTxnsFromDb(userId);
+  if (!Array.isArray(user.mfHoldings)) user.mfHoldings = [];
+
+  const holdingIndex = user.mfHoldings.findIndex(
+    (h) => h.fundId === fundId || String(h.id) === String(fundId)
+  );
+  if (holdingIndex < 0) {
+    return res.status(404).json({ success: false, message: "Mutual fund holding not found in your portfolio." });
+  }
+
+  const holding = user.mfHoldings[holdingIndex];
+  const rawFund = IN_MEMORY_MUTUAL_FUNDS.find((f) => f.id === holding.fundId);
+  const liveNav = rawFund ? (await getLiveFundNav(rawFund)).nav : (holding.currentNav || holding.averageNav);
+  const nav = parseFloat(liveNav) > 0 ? parseFloat(liveNav) : (parseFloat(holding.currentNav || holding.averageNav) || 1);
+  const currentValue = parseFloat((holding.units * nav).toFixed(2));
+
+  if (holding.units <= 0 || currentValue <= 0) {
+    return res.status(400).json({ success: false, message: "No redeemable units available in this holding." });
+  }
+
+  const redeemAmount = redeemAll ? currentValue : parsePositiveAmount(amount, { min: 1, max: currentValue + 0.01 });
+  if (!redeemAmount || redeemAmount > currentValue + 0.01) {
+    return res.status(400).json({
+      success: false,
+      message: `Enter a valid redemption amount between ₹1 and ₹${currentValue.toLocaleString('en-IN')}.`
+    });
+  }
+
+  const actualRedeem = Math.min(redeemAmount, currentValue);
+  const unitsRedeemed = redeemAll || actualRedeem >= currentValue - 0.01
+    ? holding.units
+    : parseFloat((actualRedeem / nav).toFixed(4));
+  const ratio = holding.units > 0 ? Math.min(1, unitsRedeemed / holding.units) : 1;
+  const remainingUnits = parseFloat(Math.max(0, holding.units - unitsRedeemed).toFixed(4));
+  const txnId = `TXN_MF_RED_${Date.now()}`;
+
+  let updatedBalance = parseFloat((user.availableBalance + actualRedeem).toFixed(2));
+  if (!isAdminUserId(userId)) {
+    let connection = null;
+    try {
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [actualRedeem, userId]);
+      await connection.query(
+        "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+        [actualRedeem, txnId, `Redeemed ${unitsRedeemed} units of ${holding.fundName}`, userId]
+      );
+      const [rows] = await connection.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      if (rows && rows[0]) updatedBalance = parseFloat(rows[0].available_balance);
+      await connection.commit();
+    } catch (dbErr) {
+      if (connection) { try { await connection.rollback(); } catch {} }
+      logger.debug('MF redeem DB balance update skipped (in-memory updated)', { reason: dbErr.message });
+    } finally {
+      if (connection) connection.release();
+    }
+  }
+
+  user.availableBalance = updatedBalance;
+  let remainingHolding = null;
+  if (remainingUnits <= 0.0001) {
+    user.mfHoldings.splice(holdingIndex, 1);
+  } else {
+    holding.units = remainingUnits;
+    holding.investedAmount = parseFloat(Math.max(0, holding.investedAmount * (1 - ratio)).toFixed(2));
+    holding.currentNav = nav;
+    holding.currentValue = parseFloat((remainingUnits * nav).toFixed(2));
+    remainingHolding = holding;
+    persistMutualFundHoldingDb(userId, holding).catch(() => {});
+  }
+
+  user.transactions.unshift({
+    id: txnId,
+    payment_id: txnId,
+    payment_date: new Date().toISOString(),
+    description: `Redeemed ${unitsRedeemed} units of ${holding.fundName} @ NAV ₹${nav}`,
+    debit: 0,
+    credit: actualRedeem,
+    status: 'COMPLETED'
+  });
+
+  logAuditEvent({
+    userId,
+    action: 'MF_REDEEM',
+    entityType: 'MUTUAL_FUND',
+    entityId: holding.fundId,
+    ipAddress: getClientIp(req),
+    metadata: { fundName: holding.fundName, unitsRedeemed, redeemedAmount: actualRedeem, nav }
+  }).catch(() => {});
+
+  return res.json({
+    success: true,
+    message: `Redeemed ₹${actualRedeem.toLocaleString('en-IN')} (${unitsRedeemed} units) from ${holding.fundName} into your wallet.`,
+    redeemedAmount: actualRedeem,
+    unitsRedeemed,
+    nav,
+    availableBalance: updatedBalance,
+    remainingHolding
+  });
+});
+
 // ============================================================
 // 3. SIP MODULE ENDPOINTS
 // ============================================================
@@ -3324,6 +3432,89 @@ app.put('/api/sip/:id/modify', authenticateToken, (req, res) => {
   upsertSipPlanDb(req.user.id, plan).catch(() => {});
 
   res.json({ success: true, message: "SIP modified successfully", plan });
+});
+
+app.post('/api/sip/:id/redeem', authenticateToken, async (req, res) => {
+  const planId = parseInt(req.params.id, 10);
+  const userId = req.user.id;
+  const user = await syncUserBalanceAndTxnsFromDb(userId);
+  if (!Array.isArray(user.sipPlans)) user.sipPlans = [];
+
+  const plan = user.sipPlans.find((p) => p.id === planId);
+  if (!plan) return res.status(404).json({ success: false, message: "SIP plan not found." });
+  if (plan.status === 'REDEEMED') {
+    return res.status(400).json({ success: false, message: "This SIP plan has already been redeemed." });
+  }
+
+  const rawFund = IN_MEMORY_MUTUAL_FUNDS.find((f) => f.id === plan.fundId);
+  const liveNav = rawFund ? (await getLiveFundNav(rawFund)).nav : (plan.currentNav || 0);
+  const units = parseFloat(plan.unitsAllocated) || 0;
+  const computedValue = units > 0 && liveNav > 0
+    ? parseFloat((units * liveNav).toFixed(2))
+    : parseFloat((plan.currentValue || plan.totalInvested || 0).toFixed(2));
+
+  if (computedValue <= 0) {
+    return res.status(400).json({ success: false, message: "No invested value available to redeem in this SIP." });
+  }
+
+  const txnId = `TXN_SIP_RED_${Date.now()}`;
+  let updatedBalance = parseFloat((user.availableBalance + computedValue).toFixed(2));
+  if (!isAdminUserId(userId)) {
+    let connection = null;
+    try {
+      connection = await db.getConnection();
+      await connection.beginTransaction();
+      await connection.query("UPDATE users SET available_balance = available_balance + ? WHERE id=?", [computedValue, userId]);
+      await connection.query(
+        "INSERT INTO users_transaction (credit, payment_id, description, user_id, status) VALUES (?, ?, ?, ?, 'COMPLETED')",
+        [computedValue, txnId, `Redeemed SIP ${plan.sipCode} (${plan.fundName})`, userId]
+      );
+      const [rows] = await connection.query("SELECT available_balance FROM users WHERE id=?", [userId]);
+      if (rows && rows[0]) updatedBalance = parseFloat(rows[0].available_balance);
+      await connection.commit();
+    } catch (dbErr) {
+      if (connection) { try { await connection.rollback(); } catch {} }
+      logger.debug('SIP redeem DB balance update skipped (in-memory updated)', { reason: dbErr.message });
+    } finally {
+      if (connection) connection.release();
+    }
+  }
+
+  user.availableBalance = updatedBalance;
+  plan.status = 'REDEEMED';
+  plan.redeemedAmount = computedValue;
+  plan.redeemedAt = new Date().toISOString();
+  plan.unitsAllocated = 0;
+  plan.currentValue = 0;
+  plan.totalInvested = 0;
+  upsertSipPlanDb(userId, plan).catch(() => {});
+
+  user.transactions.unshift({
+    id: txnId,
+    payment_id: txnId,
+    payment_date: new Date().toISOString(),
+    description: `Redeemed SIP ${plan.sipCode} — ${plan.fundName}`,
+    debit: 0,
+    credit: computedValue,
+    status: 'COMPLETED'
+  });
+
+  logAuditEvent({
+    userId,
+    action: 'SIP_REDEEM',
+    entityType: 'SIP',
+    entityId: String(plan.id),
+    ipAddress: getClientIp(req),
+    metadata: { sipCode: plan.sipCode, fundName: plan.fundName, unitsRedeemed: units, redeemedAmount: computedValue }
+  }).catch(() => {});
+
+  return res.json({
+    success: true,
+    message: `Redeemed ₹${computedValue.toLocaleString('en-IN')} from SIP ${plan.sipCode} into your wallet.`,
+    redeemedAmount: computedValue,
+    availableBalance: updatedBalance,
+    plan
+  });
 });
 
 app.get('/api/sip/:id/transactions', authenticateToken, (req, res) => {

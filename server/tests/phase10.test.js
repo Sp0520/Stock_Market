@@ -329,6 +329,86 @@ test('GET /api/stocks/directory?sector=IT excludes generic "Listed Equity" stock
   }
 });
 
+test('Mutual Fund and SIP redeem endpoints credit wallet and prevent double-redeem', async () => {
+  const { server, port } = await startServer();
+  try {
+    const token = jwt.sign(
+      { id: 91234, email: 'redeem.tester@investor.in', name: 'Redeem Tester', role: 'user' },
+      process.env.JWT_SECRET,
+      { expiresIn: '1h' }
+    );
+
+    // Reset sandbox first (gives default 2 MF holdings & 2 SIP plans + ₹1,25,000 cash)
+    const resetRes = await rawRequest({
+      port,
+      path: '/api/portfolio/reset',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(resetRes.status, 200);
+    const startBal = JSON.parse(resetRes.raw.toString('utf8')).availableBalance;
+
+    // Partial MF redeem of ₹5,000 from mf-1
+    const mfPartial = await rawRequest({
+      port,
+      path: '/api/mutual-funds/redeem',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fundId: 'mf-1', amount: 5000 })
+    });
+    assert.equal(mfPartial.status, 200);
+    const mfPartialJson = JSON.parse(mfPartial.raw.toString('utf8'));
+    assert.equal(mfPartialJson.redeemedAmount, 5000);
+    assert.equal(mfPartialJson.availableBalance, parseFloat((startBal + 5000).toFixed(2)));
+
+    // Full MF redeem of mf-1
+    const mfFull = await rawRequest({
+      port,
+      path: '/api/mutual-funds/redeem',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fundId: 'mf-1', redeemAll: true })
+    });
+    assert.equal(mfFull.status, 200);
+    const mfFullJson = JSON.parse(mfFull.raw.toString('utf8'));
+    assert.equal(mfFullJson.remainingHolding, null);
+
+    // Redeeming missing MF holding returns 404
+    const mfMissing = await rawRequest({
+      port,
+      path: '/api/mutual-funds/redeem',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fundId: 'mf-1', redeemAll: true })
+    });
+    assert.equal(mfMissing.status, 404);
+
+    // Redeem SIP #1
+    const sipRed = await rawRequest({
+      port,
+      path: '/api/sip/1/redeem',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(sipRed.status, 200);
+    const sipRedJson = JSON.parse(sipRed.raw.toString('utf8'));
+    assert.equal(sipRedJson.plan.status, 'REDEEMED');
+    assert.ok(sipRedJson.redeemedAmount > 0);
+    assert.ok(sipRedJson.availableBalance > mfFullJson.availableBalance);
+
+    // Double-redeem SIP #1 returns 400
+    const sipDouble = await rawRequest({
+      port,
+      path: '/api/sip/1/redeem',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    assert.equal(sipDouble.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
 test('Phase 10 client artifacts exist and SW caches hashed assets', () => {
   const root = path.resolve(__dirname, '../..');
   assert.equal(fs.existsSync(path.join(root, 'client/src/components/dashboard/CanvasChart.jsx')), true);

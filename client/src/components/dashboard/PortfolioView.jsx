@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { fetchUnifiedPortfolio, addFunds, withdrawFunds } from '../../services/api.js';
 import { resetPaperPortfolioApi } from '../../services/api/auth.js';
+import { redeemMutualFund, redeemSipPlan } from '../../services/api/wealth.js';
 import { fetchTaxReport, fetchPortfolioPerformance } from '../../services/phase2Api.js';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { formatINR } from '../../utils/formatters.js';
@@ -28,6 +29,9 @@ export const PortfolioView = ({ onSelectStock }) => {
   const [taxLoading, setTaxLoading] = useState(false);
   const [perfData, setPerfData] = useState(null);
   const [perfLoading, setPerfLoading] = useState(false);
+  const [redeemTarget, setRedeemTarget] = useState(null); // MF holding being redeemed
+  const [redeemAmount, setRedeemAmount] = useState('');
+  const [redeemBusy, setRedeemBusy] = useState(false);
 
   const loadPerfData = async () => {
     try {
@@ -99,6 +103,45 @@ export const PortfolioView = ({ onSelectStock }) => {
       toast.error(err.message || 'Fund transaction failed');
     } finally {
       setFundLoading(false);
+    }
+  };
+
+  const handleConfirmMfRedeem = async (e, redeemAll = false) => {
+    if (e) e.preventDefault();
+    if (!redeemTarget) return;
+    try {
+      setRedeemBusy(true);
+      const res = await redeemMutualFund({
+        fundId: redeemTarget.fundId,
+        amount: redeemAll ? null : parseFloat(redeemAmount),
+        redeemAll
+      });
+      toast.success(res.message || 'Mutual fund redeemed to wallet.');
+      setRedeemTarget(null);
+      setRedeemAmount('');
+      await loadPortfolioData();
+    } catch (err) {
+      toast.error(err.message || 'Redemption failed.');
+    } finally {
+      setRedeemBusy(false);
+    }
+  };
+
+  const handleRedeemSip = async (plan) => {
+    const val = plan.currentValue || plan.totalInvested || 0;
+    const ok = await confirm({
+      title: `Redeem SIP ${plan.sipCode}?`,
+      message: `This will withdraw ${formatINR(val)} from ${plan.fundName} directly into your wallet and mark the SIP as REDEEMED.`,
+      confirmLabel: 'Redeem to Wallet',
+      variant: 'danger'
+    });
+    if (!ok) return;
+    try {
+      const res = await redeemSipPlan(plan.id);
+      toast.success(res.message || 'SIP redeemed to wallet.');
+      await loadPortfolioData();
+    } catch (err) {
+      toast.error(err.message || 'SIP redemption failed.');
     }
   };
 
@@ -563,6 +606,7 @@ export const PortfolioView = ({ onSelectStock }) => {
                         <th className="p-3.5 text-right">Invested</th>
                         <th className="p-3.5 text-right">Current Value</th>
                         <th className="p-3.5 text-right">P&L</th>
+                        <th className="p-3.5 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 font-mono">
@@ -581,6 +625,18 @@ export const PortfolioView = ({ onSelectStock }) => {
                             <td className="p-3.5 text-right text-emerald-400 font-bold">{formatINR(m.currentValue)}</td>
                             <td className={`p-3.5 text-right font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
                               {isUp ? '+' : ''}{formatINR(m.pnl)} ({Number(m.pnlPercent ?? 0).toFixed(2)}%)
+                            </td>
+                            <td className="p-3.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRedeemTarget(m);
+                                  setRedeemAmount(String(m.currentValue || ''));
+                                }}
+                                className="px-2.5 py-1 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold"
+                              >
+                                Redeem
+                              </button>
                             </td>
                           </tr>
                         );
@@ -618,6 +674,7 @@ export const PortfolioView = ({ onSelectStock }) => {
                         <th className="p-3.5 text-right">Total Invested</th>
                         <th className="p-3.5 text-right">Next Due</th>
                         <th className="p-3.5 text-center">Status</th>
+                        <th className="p-3.5 text-center">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5 font-mono">
@@ -630,9 +687,27 @@ export const PortfolioView = ({ onSelectStock }) => {
                           <td className="p-3.5 text-right text-emerald-400 font-bold">{formatINR(p.totalInvested)}</td>
                           <td className="p-3.5 text-right text-purple-300">{p.nextInstallmentDate}</td>
                           <td className="p-3.5 text-center">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              p.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300' :
+                              p.status === 'PAUSED' ? 'bg-amber-500/20 text-amber-300' :
+                              p.status === 'REDEEMED' ? 'bg-cyan-500/20 text-cyan-300' :
+                              'bg-rose-500/20 text-rose-300'
+                            }`}>
                               {p.status}
                             </span>
+                          </td>
+                          <td className="p-3.5 text-center">
+                            {p.status !== 'REDEEMED' && (p.currentValue || p.totalInvested) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRedeemSip(p)}
+                                className="px-2.5 py-1 rounded bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-[10px] font-bold"
+                              >
+                                Redeem
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-500">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -768,6 +843,93 @@ export const PortfolioView = ({ onSelectStock }) => {
         </div>
 
       </div>
+
+      {/* Mutual Fund Redemption Modal */}
+      {redeemTarget && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !redeemBusy && setRedeemTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#111622] border border-slate-700 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-sm font-bold text-white">Redeem Mutual Fund Units</h3>
+              <p className="text-xs text-slate-400 mt-0.5">{redeemTarget.fundName}</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs font-mono bg-slate-950/70 p-3 rounded-xl border border-slate-800">
+              <div>
+                <span className="text-[10px] text-slate-400 block font-sans">Available Units</span>
+                <span className="text-white font-bold">{redeemTarget.units}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] text-slate-400 block font-sans">Current Value</span>
+                <span className="text-emerald-400 font-bold">{formatINR(redeemTarget.currentValue)}</span>
+              </div>
+            </div>
+
+            <form onSubmit={(e) => handleConfirmMfRedeem(e, false)} className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <label className="text-slate-300 font-semibold block">Redemption Amount (₹)</label>
+                <input
+                  type="number"
+                  min="1"
+                  max={redeemTarget.currentValue}
+                  step="0.01"
+                  required
+                  value={redeemAmount}
+                  onChange={(e) => setRedeemAmount(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 font-mono text-white focus:outline-none focus:border-emerald-400"
+                />
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {[
+                    { label: '25%', pct: 0.25 },
+                    { label: '50%', pct: 0.5 },
+                    { label: '100% (All)', pct: 1 }
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      onClick={() => setRedeemAmount((Number(redeemTarget.currentValue || 0) * opt.pct).toFixed(2))}
+                      className="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-mono font-bold text-slate-200"
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={redeemBusy}
+                  onClick={() => setRedeemTarget(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={redeemBusy}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                >
+                  {redeemBusy ? 'Redeeming...' : 'Redeem Amount'}
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={redeemBusy}
+                onClick={() => handleConfirmMfRedeem(null, true)}
+                className="w-full py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold"
+              >
+                Redeem Full Holding ({formatINR(redeemTarget.currentValue)})
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
     </div>
   );
