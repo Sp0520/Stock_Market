@@ -47,6 +47,8 @@ const {
   IS_PRODUCTION,
   PORT,
   JWT_SECRET,
+  JWT_SECRET_IS_PERSISTENT,
+  ENCRYPTION_KEY_IS_PERSISTENT,
   ADMIN_EMAIL,
   ADMIN_MOBILE,
   ADMIN_PASSWORD,
@@ -70,10 +72,14 @@ const {
   deleteIpoDb,
   persistIpoApplicationDb,
   persistMutualFundHoldingDb,
+  deleteMutualFundHoldingDb,
   upsertSipPlanDb,
   persistFnoPositionDb,
   persistBankAccountDb
 } = require('./services/dataRepo');
+const { hydrateUserExtendedDataFromDb } = require('./services/portfolioHydrator');
+const { computePortfolioXirr } = require('./services/xirrService');
+const { processDueSips } = require('./services/sipScheduler');
 const { getBrokerFeedStatus } = require('./services/brokerFeedBridge');
 const { requestObservability, getObservabilitySnapshot } = require('./middleware/observability');
 const { gzipCompression } = require('./middleware/compression');
@@ -605,6 +611,7 @@ const syncUserBalanceAndTxnsFromDb = async (userId) => {
   } catch (err) {
     // DB unavailable or unseeded; keep in-memory session state
   }
+  await hydrateUserExtendedDataFromDb(userId, user);
   return user;
 };
 
@@ -719,6 +726,8 @@ async function fetchYahooPrice(ticker) {
         high: parseFloat(high.toFixed(2)),
         low: parseFloat(low.toFixed(2)),
         open: parseFloat(open.toFixed(2)),
+        fiftyTwoHigh: meta.fiftyTwoWeekHigh ? parseFloat(meta.fiftyTwoWeekHigh.toFixed(2)) : null,
+        fiftyTwoLow: meta.fiftyTwoWeekLow ? parseFloat(meta.fiftyTwoWeekLow.toFixed(2)) : null,
         volume,
         exchange: meta.exchangeName || 'NSE',
         currency: meta.currency || 'INR',
@@ -738,6 +747,8 @@ async function fetchYahooPrice(ticker) {
         localMatch.high = stockData.high;
         localMatch.low = stockData.low;
         localMatch.open = stockData.open;
+        if (stockData.fiftyTwoHigh) localMatch.fiftyTwoHigh = stockData.fiftyTwoHigh;
+        if (stockData.fiftyTwoLow) localMatch.fiftyTwoLow = stockData.fiftyTwoLow;
       }
       return stockData;
     }
@@ -803,12 +814,22 @@ function getMarketStatus() {
   };
 }
 
-// Start background cache updates (skipped during automated tests)
+// Start background cache updates & Auto-SIP scheduler (skipped during automated tests)
 let stockRefreshTimer = null;
+let sipSchedulerTimer = null;
 if (NODE_ENV !== 'test') {
   refreshStockCache();
   stockRefreshTimer = setInterval(refreshStockCache, 60000); // refresh every 1 minute
   if (stockRefreshTimer.unref) stockRefreshTimer.unref();
+
+  sipSchedulerTimer = setInterval(() => {
+    processDueSips({
+      users: IN_MEMORY_USERS,
+      funds: IN_MEMORY_MUTUAL_FUNDS,
+      getNav: getLiveFundNav
+    }).catch((err) => logger.warn('Auto-SIP scheduler tick failed', { message: err?.message }));
+  }, 60 * 60 * 1000); // check hourly
+  if (sipSchedulerTimer.unref) sipSchedulerTimer.unref();
 }
 
 // === AUTH VALIDATORS & OTP ENGINE ===
@@ -1974,6 +1995,8 @@ app.get('/api/stocks/:symbol', async (req, res) => {
     open: livePrice ? livePrice.open : (baseSource && baseSource.open ? baseSource.open : refPrice),
     high: livePrice ? livePrice.high : (baseSource && baseSource.high ? baseSource.high : refPrice),
     low: livePrice ? livePrice.low : (baseSource && baseSource.low ? baseSource.low : refPrice),
+    fiftyTwoHigh: livePrice?.fiftyTwoHigh || Math.max(refPrice, (richProfile?.fiftyTwoHigh || equityDefaults.fiftyTwoHigh || refPrice)),
+    fiftyTwoLow: livePrice?.fiftyTwoLow || Math.min(refPrice, (richProfile?.fiftyTwoLow || equityDefaults.fiftyTwoLow || refPrice)),
     volume: livePrice ? livePrice.volume.toLocaleString('en-IN') : (richProfile ? richProfile.volume : "—"),
     exchange: localIndex ? localIndex.exchange : (baseSource && baseSource.exchange ? baseSource.exchange : (isBse ? 'BSE' : (livePrice ? livePrice.exchange : 'NSE')))
   };
@@ -3253,6 +3276,7 @@ app.post('/api/mutual-funds/redeem', authenticateToken, async (req, res) => {
   let remainingHolding = null;
   if (remainingUnits <= 0.0001) {
     user.mfHoldings.splice(holdingIndex, 1);
+    deleteMutualFundHoldingDb(userId, holding.fundId).catch(() => {});
   } else {
     holding.units = remainingUnits;
     holding.investedAmount = parseFloat(Math.max(0, holding.investedAmount * (1 - ratio)).toFixed(2));
@@ -3640,7 +3664,16 @@ app.get('/api/portfolio/unified', authenticateToken, async (req, res) => {
         overallProfitPercent: parseFloat(totalProfitPercent.toFixed(2)),
         todaysProfit: parseFloat(stockDayProfit.toFixed(2)),
         todaysProfitPercent: stockInvested > 0 ? parseFloat(((stockDayProfit / stockInvested) * 100).toFixed(2)) : 0,
-        xirr: 18.42 // Annualized realistic return rate
+        xirr: computePortfolioXirr({
+          totalInvested,
+          currentValue: currentAssetsValue,
+          earliestDate: [
+            ...(user.mfHoldings || []).map((m) => m.purchaseDate),
+            ...(user.sipPlans || []).map((s) => s.startDate),
+            ...(user.ipoApplications || []).map((a) => a.appliedAt),
+            ...(user.orders || []).map((o) => o.time)
+          ].filter(Boolean).sort()[0] || null
+        })
       },
       stockMetrics: { invested: stockInvested, current: stockCurrent, pnl: stockCurrent - stockInvested, count: stockHoldings.length, holdings: stockHoldings },
       mfMetrics: { invested: mfInvested, current: mfCurrent, pnl: mfCurrent - mfInvested, count: mfHoldings.length, holdings: mfHoldings },
@@ -3961,7 +3994,27 @@ app.get('/api/admin/health-check', authenticateToken, requireAdmin, async (req, 
     });
   }
 
-  // 3. Equity Directory
+  // 3. Security Secrets Persistence Check (boolean status only — never exposes secrets)
+  checks.push({
+    id: 'jwt_secret',
+    name: 'Session Secret (JWT_SECRET)',
+    status: JWT_SECRET_IS_PERSISTENT ? 'OK' : 'WARN',
+    latencyMs: 0,
+    detail: JWT_SECRET_IS_PERSISTENT
+      ? 'Configured via environment variable (sessions persist across redeploys)'
+      : 'Not set in environment — ephemeral secret active (users are logged out on every redeploy!)'
+  });
+  checks.push({
+    id: 'encryption_key',
+    name: 'Broker Encryption (ENCRYPTION_KEY)',
+    status: ENCRYPTION_KEY_IS_PERSISTENT ? 'OK' : 'WARN',
+    latencyMs: 0,
+    detail: ENCRYPTION_KEY_IS_PERSISTENT
+      ? 'Configured via environment variable (AES-256-GCM persistent)'
+      : 'Not set in environment — set ENCRYPTION_KEY for persistent broker sessions'
+  });
+
+  // 4. Equity Directory
   checks.push({
     id: 'equity_directory',
     name: 'NSE & BSE Equity Master',
@@ -4730,6 +4783,7 @@ if (require.main === module) {
   const gracefulShutdown = (signal) => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     if (stockRefreshTimer) clearInterval(stockRefreshTimer);
+    if (sipSchedulerTimer) clearInterval(sipSchedulerTimer);
     server.close(async () => {
       await db.closePool();
       process.exit(0);

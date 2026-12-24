@@ -15,7 +15,8 @@ export function CanvasChart({
   setHoveredCandle,
   showSma20 = false,
   showEma9 = true,
-  showBb20 = false
+  showBb20 = false,
+  tradeMarkers = []
 }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
@@ -232,6 +233,38 @@ export function CanvasChart({
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Optional BUY/SELL execution fill markers on nearest matching candle
+    if (Array.isArray(tradeMarkers) && tradeMarkers.length > 0) {
+      tradeMarkers.forEach((marker) => {
+        const mTs = new Date(marker.time).getTime();
+        if (!Number.isFinite(mTs)) return;
+        let bestIdx = -1;
+        let bestDiff = Infinity;
+        visible.forEach((c, idx) => {
+          const diff = Math.abs(new Date(c.time).getTime() - mTs);
+          if (diff < bestDiff) { bestDiff = diff; bestIdx = idx; }
+        });
+        if (bestIdx < 0) return;
+        const isBuy = String(marker.type || '').toUpperCase() === 'BUY';
+        const mx = xProj(bestIdx);
+        const mc = visible[bestIdx];
+        const my = isBuy ? yProj(mc.low) + 12 : yProj(mc.high) - 12;
+        ctx.fillStyle = isBuy ? '#10b981' : '#f43f5e';
+        ctx.beginPath();
+        if (isBuy) {
+          ctx.moveTo(mx, my - 5);
+          ctx.lineTo(mx - 4.5, my + 3);
+          ctx.lineTo(mx + 4.5, my + 3);
+        } else {
+          ctx.moveTo(mx, my + 5);
+          ctx.lineTo(mx - 4.5, my - 3);
+          ctx.lineTo(mx + 4.5, my - 3);
+        }
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
     // Crosshair + hover badge
     const hoverIdx = Math.round(((mousePos.x - paddingLeft) / plotWidth) * Math.max(1, visible.length - 1));
     if (isMouseOver && !dragRef.current.active && hoverIdx >= 0 && hoverIdx < visible.length) {
@@ -275,7 +308,7 @@ export function CanvasChart({
       ctx.textAlign = 'center';
       ctx.fillText(timeStr, x, paddingTop + plotHeight + 22);
     }
-  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20, safeStart, safeEnd, sizeTick]);
+  }, [candles, chartMode, mousePos, isMouseOver, showSma20, showEma9, showBb20, safeStart, safeEnd, sizeTick, tradeMarkers]);
 
   const zoomBy = (deltaFactor) => {
     if (total <= 12) return;

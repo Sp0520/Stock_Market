@@ -64,11 +64,18 @@ const JWT_SECRET = resolveSecret('JWT_SECRET', 'finnexa_dev_only_jwt_secret_do_n
 const ADMIN_PASSWORD = resolveSecret('ADMIN_PASSWORD', 'admin123');
 const ENCRYPTION_KEY = resolveSecret('ENCRYPTION_KEY', 'finnexa_dev_only_encryption_key_32bytes');
 
+const JWT_SECRET_IS_PERSISTENT = Boolean((process.env.JWT_SECRET || '').trim()) &&
+  !(IS_PRODUCTION && INSECURE_DEFAULTS.has((process.env.JWT_SECRET || '').trim()));
+const ENCRYPTION_KEY_IS_PERSISTENT = Boolean((process.env.ENCRYPTION_KEY || '').trim()) &&
+  !(IS_PRODUCTION && INSECURE_DEFAULTS.has((process.env.ENCRYPTION_KEY || '').trim()));
+
 module.exports = {
   NODE_ENV,
   IS_PRODUCTION,
   PORT: parseInt(process.env.PORT || '5000', 10),
   JWT_SECRET,
+  JWT_SECRET_IS_PERSISTENT,
+  ENCRYPTION_KEY_IS_PERSISTENT,
   ADMIN_EMAIL: (process.env.ADMIN_EMAIL || 'admin@finnexa.in').trim().toLowerCase(),
   ADMIN_MOBILE: (process.env.ADMIN_MOBILE || '9000000001').trim(),
   ADMIN_PASSWORD,

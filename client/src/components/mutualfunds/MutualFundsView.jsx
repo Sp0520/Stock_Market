@@ -679,6 +679,29 @@ export const MutualFundsView = ({ onStartSipWithFund: _onStartSipWithFund }) => 
         </div>
       )}
 
+      {/* Floating Sticky Compare Bar (visible even when scrolled down) */}
+      {compareList.length > 0 && !showCompareModal && (
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#111622]/95 border border-emerald-500/40 shadow-2xl shadow-emerald-950/50 backdrop-blur-md">
+          <span className="text-xs font-mono text-emerald-300 font-bold">
+            {compareList.length} Fund{compareList.length > 1 ? 's' : ''} Selected
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowCompareModal(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold transition-colors"
+          >
+            Compare Side-by-Side
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompareList([])}
+            className="px-2 py-1 text-[11px] text-slate-400 hover:text-white"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       {/* MODAL: COMPARE FUNDS SIDE-BY-SIDE */}
       {showCompareModal && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">

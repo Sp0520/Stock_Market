@@ -260,9 +260,21 @@ async function persistFnoPositionDb(userId, pos) {
   }
 }
 
+async function deleteMutualFundHoldingDb(userId, fundId) {
+  if (!userId || !fundId) return false;
+  try {
+    await db.query('DELETE FROM mutual_fund_holdings WHERE user_id = ? AND fund_id = ?', [userId, String(fundId)]);
+    return true;
+  } catch (err) {
+    logger.debug('MF holding DB delete skipped', { reason: err.message });
+    return false;
+  }
+}
+
 module.exports.upsertSipPlanDb = upsertSipPlanDb;
 module.exports.listSipPlansDb = listSipPlansDb;
 module.exports.persistIpoApplicationDb = persistIpoApplicationDb;
 module.exports.persistBankAccountDb = persistBankAccountDb;
 module.exports.persistMutualFundHoldingDb = persistMutualFundHoldingDb;
+module.exports.deleteMutualFundHoldingDb = deleteMutualFundHoldingDb;
 module.exports.persistFnoPositionDb = persistFnoPositionDb;

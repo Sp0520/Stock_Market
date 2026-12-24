@@ -62,6 +62,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [limitPrice, setLimitPrice] = useState(0);
   const [walletBalance, setWalletBalance] = useState(100000.00);
   const [ownedQty, setOwnedQty] = useState(0);
+  const [tradeMarkers, setTradeMarkers] = useState([]);
   const [chargesInfo, setChargesInfo] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
@@ -194,6 +195,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
           (h) => String(h.symbol || h.stock_name || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
         );
         setOwnedQty(parseInt(match?.qty || 0, 10) || 0);
+        setTradeMarkers(
+          (pf?.orders || []).filter(
+            (o) => String(o.symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
+          )
+        );
         if (typeof pf?.profile?.availableBalance === 'number') {
           setWalletBalance(pf.profile.availableBalance);
         }
@@ -207,6 +213,11 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
           (h) => String(h.symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
         );
         setOwnedQty(parseInt(match?.qty || 0, 10) || 0);
+        setTradeMarkers(
+          (gd.orders || []).filter(
+            (o) => String(o.symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '') === bareSym
+          )
+        );
       }
       setLastRefreshed(new Date());
     } catch (err) {
@@ -835,6 +846,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         showSma20={showSma20}
                         showEma9={showEma9}
                         showBb20={showBb20}
+                        tradeMarkers={tradeMarkers}
                       />
                     </div>
                   )}
