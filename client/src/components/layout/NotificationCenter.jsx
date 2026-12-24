@@ -4,6 +4,7 @@ import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { fetchAnnouncements } from '../../services/api.js';
 import { fetchTriggerOrders } from '../../services/phase2Api.js';
 import { formatINR } from '../../utils/formatters.js';
+import { requestBrowserNotificationPermission } from '../../utils/browserNotify.js';
 
 const READ_KEY = 'finnexa_notif_read_ids';
 
@@ -22,6 +23,9 @@ export function NotificationCenter({ onNavigate }) {
   const [announcements, setAnnouncements] = useState([]);
   const [triggers, setTriggers] = useState([]);
   const [readIds, setReadIds] = useState(loadReadIds);
+  const [notifPerm, setNotifPerm] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -117,17 +121,31 @@ export function NotificationCenter({ onNavigate }) {
 
       {open && (
         <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-[#111622] border border-slate-700/80 shadow-2xl z-[100] overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 gap-2">
             <span className="text-xs font-bold text-white">Notifications ({unreadCount} unread)</span>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={markAllRead}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-400 hover:text-cyan-300"
-              >
-                <CheckCheck className="w-3.5 h-3.5" /> Mark all read
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {notifPerm === 'default' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await requestBrowserNotificationPermission();
+                    setNotifPerm(res);
+                  }}
+                  className="text-[10px] font-semibold text-amber-300 hover:text-amber-200"
+                >
+                  Enable Alerts
+                </button>
+              )}
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllRead}
+                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-400 hover:text-cyan-300"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">

@@ -1,6 +1,11 @@
 const express = require('express');
 const crypto = require('crypto');
 const { authenticateToken } = require('../middleware/authMiddleware');
+const {
+  upsertWatchlistGroupDb,
+  deleteWatchlistGroupDb,
+  listWatchlistGroupsFromDb
+} = require('../services/alertsWatchlistsRepo');
 
 const WATCHLIST_GROUPS = new Map(); // userId -> Array<{ id, name, symbols, createdAt }>
 
@@ -25,7 +30,14 @@ function ensureUserWatchlists(userId) {
 
 const router = express.Router();
 
-router.get('/', authenticateToken, (req, res) => {
+router.get('/', authenticateToken, async (req, res) => {
+  const key = String(req.user.id);
+  if (!WATCHLIST_GROUPS.has(key)) {
+    const fromDb = await listWatchlistGroupsFromDb(req.user.id);
+    if (fromDb.length > 0) {
+      WATCHLIST_GROUPS.set(key, fromDb);
+    }
+  }
   const lists = ensureUserWatchlists(req.user.id);
   res.json({ success: true, data: lists });
 });
@@ -51,6 +63,7 @@ router.post('/', authenticateToken, (req, res) => {
     createdAt: new Date().toISOString()
   };
   lists.push(created);
+  upsertWatchlistGroupDb(req.user.id, created).catch(() => {});
   res.status(201).json({ success: true, message: `Watchlist "${name}" created.`, data: created });
 });
 
@@ -75,6 +88,7 @@ router.put('/:id', authenticateToken, (req, res) => {
     target.symbols = target.symbols.filter((s) => s !== sym);
   }
 
+  upsertWatchlistGroupDb(req.user.id, target).catch(() => {});
   res.json({ success: true, data: target });
 });
 
@@ -88,6 +102,7 @@ router.delete('/:id', authenticateToken, (req, res) => {
     return res.status(400).json({ success: false, message: 'Default watchlist cannot be deleted.' });
   }
   const [removed] = lists.splice(idx, 1);
+  deleteWatchlistGroupDb(req.user.id, removed.id).catch(() => {});
   res.json({ success: true, message: `Watchlist "${removed.name}" deleted.`, data: removed });
 });
 

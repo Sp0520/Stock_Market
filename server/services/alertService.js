@@ -2,6 +2,11 @@ const crypto = require('crypto');
 const { marketEvents } = require('./marketEngine');
 const { logAuditEvent } = require('./auditService');
 const { notifyPriceAlertFired } = require('./notificationService');
+const {
+  upsertPriceAlertDb,
+  deletePriceAlertDb,
+  listPriceAlertsFromDb
+} = require('./alertsWatchlistsRepo');
 
 const ALERT_STORE = new Map(); // alertId -> alert
 const CONDITIONS = new Set(['ABOVE', 'BELOW']);
@@ -35,7 +40,18 @@ function createPriceAlert({ userId, symbol, condition, targetPrice, note = '' })
   };
 
   ALERT_STORE.set(id, alert);
+  upsertPriceAlertDb(alert).catch(() => {});
   return alert;
+}
+
+async function hydrateAlertsFromDb() {
+  const rows = await listPriceAlertsFromDb(null);
+  for (const row of rows) {
+    if (row?.id && !ALERT_STORE.has(row.id)) {
+      ALERT_STORE.set(row.id, row);
+    }
+  }
+  return rows.length;
 }
 
 function listPriceAlerts(userId) {
@@ -52,6 +68,7 @@ function deletePriceAlert(userId, alertId) {
   const alert = ALERT_STORE.get(alertId);
   if (!alert || String(alert.userId) !== String(userId)) return null;
   ALERT_STORE.delete(alertId);
+  deletePriceAlertDb(userId, alertId).catch(() => {});
   return alert;
 }
 
@@ -61,6 +78,7 @@ function resetPriceAlert(userId, alertId) {
   alert.triggered = false;
   alert.triggeredAt = null;
   alert.triggeredPrice = null;
+  upsertPriceAlertDb(alert).catch(() => {});
   return alert;
 }
 
@@ -101,6 +119,7 @@ function evaluatePriceAlertsForQuotes(quotesMap) {
     }).catch(() => {});
 
     marketEvents.emit('price_alert', alert);
+    upsertPriceAlertDb(alert).catch(() => {});
     notifyPriceAlertFired(alert).catch(() => {});
   }
 
@@ -123,5 +142,6 @@ module.exports = {
   listPriceAlerts,
   deletePriceAlert,
   resetPriceAlert,
-  evaluatePriceAlertsForQuotes
+  evaluatePriceAlertsForQuotes,
+  hydrateAlertsFromDb
 };

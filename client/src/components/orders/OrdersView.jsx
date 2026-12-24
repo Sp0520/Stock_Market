@@ -3,6 +3,7 @@ import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download, ShieldAler
 import { EmptyState } from '../common/EmptyState.jsx';
 import { fetchTransactions, fetchPortfolio } from '../../services/api.js';
 import { fetchTriggerOrders, createTriggerOrderApi, cancelTriggerOrderApi } from '../../services/phase2Api.js';
+import { BracketOrderPanel } from './BracketOrderPanel.jsx';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
@@ -652,6 +653,8 @@ export const OrdersView = () => {
               Place Trigger
             </button>
           </form>
+
+          <BracketOrderPanel onCreated={loadTriggers} toast={toast} />
 
           {triggers.length === 0 ? (
             <EmptyState
