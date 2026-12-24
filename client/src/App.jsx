@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
 import { LiveTickerStrip } from './components/layout/LiveTickerStrip.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
+import { BrokerQuickDock } from './components/layout/BrokerQuickDock.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { ToastProvider, useToast } from './components/common/ToastProvider.jsx';
@@ -10,7 +11,7 @@ import { CommandPalette } from './components/common/CommandPalette.jsx';
 import { MarketDataProvider, useMarketData } from './context/MarketDataContext.jsx';
 import { ThemeProvider, useTheme } from './context/ThemeContext.jsx';
 import { LanguageProvider, useLanguage } from './context/LanguageContext.jsx';
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon, PanelRightOpen } from 'lucide-react';
 import { LoginView } from './components/auth/LoginView.jsx';
 import { AuthModal } from './components/auth/AuthModal.jsx';
 import { fetchUnifiedPortfolio, fetchCurrentAuthUser, resetAdminPersonalSandbox } from './services/api.js';
@@ -62,8 +63,9 @@ function ViewLoader() {
 
 function AppShell() {
   const toast = useToast();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, brokerTheme, setBrokerTheme } = useTheme();
   const { lang, setLang, t } = useLanguage();
+  const [showQuickDock, setShowQuickDock] = useState(false);
   const initialRoute = parseHashRoute();
   const [activeTab, setActiveTabState] = useState(initialRoute.tab);
   const [viewMode, setViewMode] = useState('FINNEXA_TERMINAL');
@@ -453,6 +455,40 @@ function AppShell() {
               </button>
             ))}
           </div>
+          <div className="hidden md:inline-flex items-center rounded-md bg-[#111622] border border-slate-800 overflow-hidden" role="group" aria-label="Broker UI style">
+            {[
+              { id: 'finnexa', label: 'FinNexa', dot: 'bg-cyan-400' },
+              { id: 'groww', label: 'Groww', dot: 'bg-[#00d09c]' },
+              { id: 'upstox', label: 'Upstox', dot: 'bg-violet-500' },
+              { id: 'angelone', label: 'Angel One', dot: 'bg-orange-500' }
+            ].map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setBrokerTheme(preset.id)}
+                title={`Switch UI/UX to ${preset.label} style`}
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[9px] font-bold transition-colors ${
+                  brokerTheme === preset.id ? 'bg-white/10 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${preset.dot}`} />
+                <span>{preset.label}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowQuickDock((v) => !v)}
+            title="Toggle Broker Watchlist Dock"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border transition-colors ${
+              showQuickDock
+                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                : 'bg-[#111622] hover:bg-slate-800 border-slate-800 text-slate-300'
+            }`}
+          >
+            <PanelRightOpen className="w-3 h-3" />
+            <span className="hidden sm:inline">Dock</span>
+          </button>
         </div>
 
         {marketStream.marketStatus && (
@@ -653,6 +689,13 @@ function AppShell() {
       </main>
 
       <MobileBottomNav activeTab={activeTab} setActiveTab={navigateTo} />
+
+      <BrokerQuickDock
+        open={showQuickDock}
+        onClose={() => setShowQuickDock(false)}
+        onSelectStock={handleSelectStock}
+        brokerTheme={brokerTheme}
+      />
 
       <AuthModal
         isOpen={showAuthModal}
