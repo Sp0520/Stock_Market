@@ -4,10 +4,6 @@ import {
   Mail,
   Eye,
   EyeOff,
-  User,
-  Phone,
-  MapPin,
-  CreditCard,
   ShieldCheck,
   KeyRound,
   TrendingUp,
@@ -17,9 +13,10 @@ import {
 } from 'lucide-react';
 import { loginUser, signupUser, sendAuthOtp } from '../../services/api.js';
 import { requestPasswordResetApi, resetPasswordApi } from '../../services/api/auth.js';
-import { validateLoginInput, validateSignupInput, normalizeIndianMobile } from '../../utils/authValidation.js';
+import { validateLoginInput, validateSignupInput, validateOnboardingStep, normalizeIndianMobile } from '../../utils/authValidation.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
+import { GrowwOnboardingWizard } from './GrowwOnboardingWizard.jsx';
 
 export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
   const { t } = useLanguage();
@@ -42,15 +39,33 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
   const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
 
+  const [onboardingStep, setOnboardingStep] = useState(1);
   const [signupData, setSignupData] = useState({
     firstname: '',
     lastname: '',
     address: '',
+    city: '',
+    pincode: '',
     email: '',
     enter_password: '',
     confirm_password: '',
     mobile_number: '',
-    pan_number: ''
+    pan_number: '',
+    dob: '',
+    gender: '',
+    maritalStatus: '',
+    occupation: '',
+    annualIncome: '',
+    tradingExperience: '',
+    investorType: '',
+    riskAppetite: '',
+    investmentGoal: '',
+    addNominee: true,
+    nomineeName: '',
+    nomineeRelation: '',
+    isPep: false,
+    indianTaxResident: true,
+    kraConsent: false
   });
 
   useEffect(() => {
@@ -65,12 +80,33 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
     setOtpInfo(null);
     setResendCooldown(0);
     setErrorMessage(null);
+    setOnboardingStep(1);
     setShowForgotMode(false);
     setForgotOtpSent(false);
     setForgotOtp('');
     setForgotDemoOtp(null);
     setForgotNewPassword('');
     setForgotConfirmPassword('');
+  };
+
+  const handleSetSignupValue = (field, value) => {
+    setErrorMessage(null);
+    setSignupData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleOnboardingNext = () => {
+    const err = validateOnboardingStep(onboardingStep, signupData);
+    if (err) {
+      setErrorMessage(err);
+      return;
+    }
+    setErrorMessage(null);
+    setOnboardingStep((s) => Math.min(4, s + 1));
+  };
+
+  const handleOnboardingBack = () => {
+    setErrorMessage(null);
+    setOnboardingStep((s) => Math.max(1, s - 1));
   };
 
   const handleForgotPasswordSubmit = async (e) => {
@@ -171,6 +207,14 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
   };
 
   const requestSignupOtp = async () => {
+    for (const s of [1, 2, 3, 4]) {
+      const stepErr = validateOnboardingStep(s, signupData);
+      if (stepErr) {
+        setOnboardingStep(s);
+        setErrorMessage(stepErr);
+        return;
+      }
+    }
     const validationErr = validateSignupInput(signupData);
     if (validationErr) {
       setErrorMessage(validationErr);
@@ -193,6 +237,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
       });
       setOtpInfo(res);
       setOtpStep(true);
+      setOnboardingStep(5);
       setResendCooldown(20);
     } catch (err) {
       setErrorMessage(err.message || 'Unable to send verification OTP.');
@@ -204,6 +249,10 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
   const handleSignupSubmit = async (e) => {
     e.preventDefault();
     if (!otpStep) {
+      if (onboardingStep < 4) {
+        handleOnboardingNext();
+        return;
+      }
       await requestSignupOtp();
       return;
     }
@@ -226,7 +275,25 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
         address: signupData.address.trim(),
         password: signupData.enter_password,
         confirm_password: signupData.confirm_password,
-        otp: otpCode.trim()
+        otp: otpCode.trim(),
+        investorProfile: {
+          dob: signupData.dob,
+          gender: signupData.gender,
+          maritalStatus: signupData.maritalStatus,
+          city: signupData.city.trim(),
+          pincode: signupData.pincode.trim(),
+          occupation: signupData.occupation,
+          annualIncome: signupData.annualIncome,
+          tradingExperience: signupData.tradingExperience,
+          investorType: signupData.investorType,
+          riskAppetite: signupData.riskAppetite,
+          investmentGoal: signupData.investmentGoal,
+          nomineeName: signupData.addNominee ? signupData.nomineeName.trim() : '',
+          nomineeRelation: signupData.addNominee ? signupData.nomineeRelation : '',
+          isPep: Boolean(signupData.isPep),
+          indianTaxResident: Boolean(signupData.indianTaxResident),
+          kraConsent: Boolean(signupData.kraConsent)
+        }
       });
 
       localStorage.setItem('authToken', res.token);
@@ -329,7 +396,7 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
         </div>
 
         {/* Right Auth Card */}
-        <div className="lg:col-span-6 w-full max-w-md mx-auto lg:ml-auto lg:mr-0">
+        <div className={`lg:col-span-6 w-full mx-auto lg:ml-auto lg:mr-0 transition-all ${isLoginView ? 'max-w-md' : 'max-w-lg'}`}>
           <div className="bg-[#111622] border border-slate-800 rounded-xl p-6 sm:p-8 shadow-xl space-y-5">
             {/* Switch Tabs */}
             <div className="grid grid-cols-2 p-1 rounded-lg bg-[#0b0e14] border border-slate-800">
@@ -577,197 +644,23 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
               </form>
               )
             ) : (
-              <form onSubmit={handleSignupSubmit} className="space-y-3 text-xs">
-                {otpStep ? (
-                  <div className="space-y-3.5">
-                    <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/25 text-blue-200 text-xs space-y-1.5">
-                      <div className="font-semibold flex items-center gap-1.5">
-                        <KeyRound className="w-3.5 h-3.5 text-blue-400" />
-                        {otpInfo?.message || '6-digit verification OTP sent'}
-                      </div>
-                      {otpInfo?.demoOtp && (
-                        <div className="font-mono text-amber-300 bg-[#0b0e14] px-2.5 py-1.5 rounded border border-amber-500/25">
-                          Verification OTP: <span className="font-bold text-sm tracking-widest">{otpInfo.demoOtp}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-slate-300 font-medium">6-Digit Verification OTP</label>
-                        <button
-                          type="button"
-                          onClick={resetOtpState}
-                          className="text-[11px] text-slate-400 hover:text-white underline"
-                        >
-                          Edit Details
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        required
-                        placeholder="000000"
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className={`${inputClass} text-center font-mono tracking-[0.4em] text-base font-bold`}
-                      />
-                    </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        disabled={resendCooldown > 0 || loading}
-                        onClick={requestSignupOtp}
-                        className="text-xs font-medium text-blue-400 hover:underline disabled:text-slate-500 disabled:no-underline"
-                      >
-                        {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">First Name</label>
-                        <div className="relative">
-                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                          <input
-                            type="text"
-                            name="firstname"
-                            required
-                            placeholder="Rahul"
-                            value={signupData.firstname}
-                            onChange={handleInputChange}
-                            className={`${inputClass} pl-8`}
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">Last Name</label>
-                        <div className="relative">
-                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                          <input
-                            type="text"
-                            name="lastname"
-                            required
-                            placeholder="Sharma"
-                            value={signupData.lastname}
-                            onChange={handleInputChange}
-                            className={`${inputClass} pl-8`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">Email Address</label>
-                        <div className="relative">
-                          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                          <input
-                            type="email"
-                            name="email"
-                            required
-                            placeholder="name@domain.com"
-                            value={signupData.email}
-                            onChange={handleInputChange}
-                            className={`${inputClass} pl-8`}
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">Mobile Number</label>
-                        <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                          <input
-                            type="text"
-                            name="mobile_number"
-                            required
-                            placeholder="10-digit mobile"
-                            value={signupData.mobile_number}
-                            onChange={handleInputChange}
-                            className={`${inputClass} pl-8`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-slate-300 font-medium block">PAN Card Number</label>
-                      <div className="relative">
-                        <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
-                        <input
-                          type="text"
-                          name="pan_number"
-                          required
-                          placeholder="ABCDE1234F"
-                          value={signupData.pan_number}
-                          onChange={handleInputChange}
-                          className={`${inputClass} pl-8 font-mono uppercase`}
-                          maxLength={10}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-slate-300 font-medium block">Residential Address</label>
-                      <div className="relative">
-                        <MapPin className="absolute left-3 top-3 w-3.5 h-3.5 text-slate-500" />
-                        <textarea
-                          name="address"
-                          required
-                          rows={2}
-                          placeholder="Full residential address"
-                          value={signupData.address}
-                          onChange={handleInputChange}
-                          className={`${inputClass} pl-8`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">Password</label>
-                        <input
-                          type="password"
-                          name="enter_password"
-                          required
-                          placeholder="Min 6 characters"
-                          value={signupData.enter_password}
-                          onChange={handleInputChange}
-                          className={inputClass}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-slate-300 font-medium block">Confirm Password</label>
-                        <input
-                          type="password"
-                          name="confirm_password"
-                          required
-                          placeholder="Retype password"
-                          value={signupData.confirm_password}
-                          onChange={handleInputChange}
-                          className={inputClass}
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 rounded-lg font-semibold text-sm text-white bg-blue-600 hover:bg-blue-500 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {loading ? (
-                    <span className="w-4 h-4 border-2 border-white/25 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    otpStep ? 'Verify OTP & Open Account' : 'Send Verification OTP'
-                  )}
-                </button>
-              </form>
+              <GrowwOnboardingWizard
+                step={otpStep ? 5 : onboardingStep}
+                signupData={signupData}
+                onFieldChange={handleInputChange}
+                onSetValue={handleSetSignupValue}
+                onNext={handleOnboardingNext}
+                onBack={handleOnboardingBack}
+                onSubmit={handleSignupSubmit}
+                onEditDetails={() => { setOtpStep(false); setOnboardingStep(3); setErrorMessage(null); }}
+                onResendOtp={requestSignupOtp}
+                otpCode={otpCode}
+                onOtpCodeChange={setOtpCode}
+                otpInfo={otpInfo}
+                resendCooldown={resendCooldown}
+                loading={loading}
+                inputClass={inputClass}
+              />
             )}
           </div>
         </div>

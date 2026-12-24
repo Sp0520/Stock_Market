@@ -75,7 +75,9 @@ const {
   deleteMutualFundHoldingDb,
   upsertSipPlanDb,
   persistFnoPositionDb,
-  persistBankAccountDb
+  persistBankAccountDb,
+  upsertInvestorProfileDb,
+  getInvestorProfileDb
 } = require('./services/dataRepo');
 const { hydrateUserExtendedDataFromDb } = require('./services/portfolioHydrator');
 const { computePortfolioXirr } = require('./services/xirrService');
@@ -1187,6 +1189,50 @@ app.post('/api/auth/signup', async (req, res) => {
   const confirm_password = String(req.body.confirm_password || '');
   const otp = String(req.body.otp || '').trim();
 
+  // Optional Groww-style KYC / Investor Profile onboarding fields
+  const rawProfile = req.body.investorProfile && typeof req.body.investorProfile === 'object'
+    ? req.body.investorProfile
+    : req.body;
+  const dob = String(rawProfile.dob || '').trim();
+  const gender = String(rawProfile.gender || '').trim();
+  const maritalStatus = String(rawProfile.maritalStatus || rawProfile.marital_status || '').trim();
+  const city = String(rawProfile.city || '').trim();
+  const pincode = String(rawProfile.pincode || '').trim();
+  const occupation = String(rawProfile.occupation || '').trim();
+  const annualIncome = String(rawProfile.annualIncome || rawProfile.annual_income || '').trim();
+  const tradingExperience = String(rawProfile.tradingExperience || rawProfile.trading_experience || '').trim();
+  const investorType = String(rawProfile.investorType || rawProfile.investor_type || '').trim();
+  const riskAppetite = String(rawProfile.riskAppetite || rawProfile.risk_appetite || '').trim();
+  const investmentGoal = String(rawProfile.investmentGoal || rawProfile.investment_goal || '').trim();
+  const nomineeName = String(rawProfile.nomineeName || rawProfile.nominee_name || '').trim();
+  const nomineeRelation = String(rawProfile.nomineeRelation || rawProfile.nominee_relation || '').trim();
+  const isPep = Boolean(rawProfile.isPep ?? rawProfile.is_pep);
+  const indianTaxResident = rawProfile.indianTaxResident === undefined && rawProfile.indian_tax_resident === undefined
+    ? true
+    : Boolean(rawProfile.indianTaxResident ?? rawProfile.indian_tax_resident);
+  const kraConsent = Boolean(rawProfile.kraConsent ?? rawProfile.kra_consent);
+
+  const hasInvestorProfile = Boolean(
+    dob || occupation || annualIncome || tradingExperience || investorType || riskAppetite || investmentGoal
+  );
+
+  if (pincode && !/^\d{6}$/.test(pincode)) {
+    return res.status(400).json({ success: false, message: 'Please enter a valid 6-digit Indian pincode.' });
+  }
+  if (dob) {
+    const birthDate = new Date(dob);
+    if (Number.isNaN(birthDate.getTime())) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid date of birth.' });
+    }
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) age--;
+    if (age < 18) {
+      return res.status(400).json({ success: false, message: 'Applicant must be at least 18 years old to open a trading account.' });
+    }
+  }
+
   if (!firstname || !lastname || !req.body.email || !req.body.mobile_number || !pan_number || !address || !password) {
     return res.status(400).json({ success: false, message: "All registration fields are required" });
   }
@@ -1286,6 +1332,39 @@ app.post('/api/auth/signup', async (req, res) => {
     sessionUser.address = address;
     sessionUser.availableBalance = welcomeBalance;
 
+    const investorProfile = {
+      dob,
+      gender,
+      maritalStatus,
+      city,
+      pincode,
+      occupation,
+      annualIncome,
+      tradingExperience,
+      investorType,
+      riskAppetite,
+      investmentGoal,
+      nomineeName,
+      nomineeRelation,
+      isPep,
+      indianTaxResident,
+      kraConsent,
+      onboardingCompleted: hasInvestorProfile
+    };
+    sessionUser.investorProfile = investorProfile;
+
+    if (hasInvestorProfile) {
+      upsertInvestorProfileDb(userId, investorProfile).catch(() => {});
+      logAuditEvent({
+        userId,
+        action: 'INVESTOR_ONBOARDING_COMPLETED',
+        entityType: 'AUTH',
+        entityId: String(userId),
+        ipAddress: getClientIp(req),
+        metadata: { occupation, annualIncome, investorType, riskAppetite }
+      }).catch(() => {});
+    }
+
     const token = jwt.sign({ id: userId, email: email, name: `${firstname} ${lastname}`, role: 'user' }, JWT_SECRET, { expiresIn: '7d' });
 
     return res.json({
@@ -1302,7 +1381,8 @@ app.post('/api/auth/signup', async (req, res) => {
         pan: pan_number,
         address,
         kycStatus: "VERIFIED",
-        availableBalance: welcomeBalance
+        availableBalance: welcomeBalance,
+        investorProfile
       }
     });
   } catch (err) {
@@ -1420,15 +1500,59 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
   const isAdmin =
     String(req.user?.role || '').toLowerCase() === 'admin' &&
     String(req.user?.email || '').trim().toLowerCase() === ADMIN_ACCOUNT.email;
+  const sessionUser = getUserSessionData(req.user.id);
   res.json({
     success: true,
     user: {
       id: req.user.id,
       email: req.user.email,
       name: req.user.name,
-      role: isAdmin ? 'admin' : 'user'
+      role: isAdmin ? 'admin' : 'user',
+      investorProfile: sessionUser?.investorProfile || null
     }
   });
+});
+
+app.get('/api/user/profile', authenticateToken, async (req, res) => {
+  const sessionUser = getUserSessionData(req.user.id);
+  let profile = sessionUser?.investorProfile || null;
+  if (!profile) {
+    profile = await getInvestorProfileDb(req.user.id);
+    if (profile && sessionUser) sessionUser.investorProfile = profile;
+  }
+  res.json({ success: true, investorProfile: profile || null });
+});
+
+app.put('/api/user/profile', authenticateToken, async (req, res) => {
+  const sessionUser = getUserSessionData(req.user.id);
+  const incoming = req.body?.investorProfile || req.body || {};
+  const pincode = String(incoming.pincode || '').trim();
+  if (pincode && !/^\d{6}$/.test(pincode)) {
+    return res.status(400).json({ success: false, message: 'Please enter a valid 6-digit Indian pincode.' });
+  }
+  const merged = {
+    ...(sessionUser?.investorProfile || {}),
+    dob: String(incoming.dob ?? sessionUser?.investorProfile?.dob ?? '').trim(),
+    gender: String(incoming.gender ?? sessionUser?.investorProfile?.gender ?? '').trim(),
+    maritalStatus: String(incoming.maritalStatus ?? sessionUser?.investorProfile?.maritalStatus ?? '').trim(),
+    city: String(incoming.city ?? sessionUser?.investorProfile?.city ?? '').trim(),
+    pincode,
+    occupation: String(incoming.occupation ?? sessionUser?.investorProfile?.occupation ?? '').trim(),
+    annualIncome: String(incoming.annualIncome ?? sessionUser?.investorProfile?.annualIncome ?? '').trim(),
+    tradingExperience: String(incoming.tradingExperience ?? sessionUser?.investorProfile?.tradingExperience ?? '').trim(),
+    investorType: String(incoming.investorType ?? sessionUser?.investorProfile?.investorType ?? '').trim(),
+    riskAppetite: String(incoming.riskAppetite ?? sessionUser?.investorProfile?.riskAppetite ?? '').trim(),
+    investmentGoal: String(incoming.investmentGoal ?? sessionUser?.investorProfile?.investmentGoal ?? '').trim(),
+    nomineeName: String(incoming.nomineeName ?? sessionUser?.investorProfile?.nomineeName ?? '').trim(),
+    nomineeRelation: String(incoming.nomineeRelation ?? sessionUser?.investorProfile?.nomineeRelation ?? '').trim(),
+    isPep: Boolean(incoming.isPep ?? sessionUser?.investorProfile?.isPep),
+    indianTaxResident: incoming.indianTaxResident === undefined ? (sessionUser?.investorProfile?.indianTaxResident !== false) : Boolean(incoming.indianTaxResident),
+    kraConsent: Boolean(incoming.kraConsent ?? sessionUser?.investorProfile?.kraConsent),
+    onboardingCompleted: true
+  };
+  if (sessionUser) sessionUser.investorProfile = merged;
+  await upsertInvestorProfileDb(req.user.id, merged);
+  res.json({ success: true, message: 'Investor profile saved.', investorProfile: merged });
 });
 
 app.post('/api/auth/logout', authenticateToken, (req, res) => {

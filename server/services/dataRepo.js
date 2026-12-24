@@ -271,6 +271,96 @@ async function deleteMutualFundHoldingDb(userId, fundId) {
   }
 }
 
+async function upsertInvestorProfileDb(userId, profile = {}) {
+  if (!userId || !profile) return false;
+  try {
+    await db.query(
+      `INSERT INTO user_investor_profiles (
+         user_id, dob, gender, marital_status, city, pincode,
+         occupation, annual_income, trading_experience, investor_type,
+         risk_appetite, investment_goal, nominee_name, nominee_relation,
+         is_pep, indian_tax_resident, kra_consent, onboarding_completed
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         dob = VALUES(dob),
+         gender = VALUES(gender),
+         marital_status = VALUES(marital_status),
+         city = VALUES(city),
+         pincode = VALUES(pincode),
+         occupation = VALUES(occupation),
+         annual_income = VALUES(annual_income),
+         trading_experience = VALUES(trading_experience),
+         investor_type = VALUES(investor_type),
+         risk_appetite = VALUES(risk_appetite),
+         investment_goal = VALUES(investment_goal),
+         nominee_name = VALUES(nominee_name),
+         nominee_relation = VALUES(nominee_relation),
+         is_pep = VALUES(is_pep),
+         indian_tax_resident = VALUES(indian_tax_resident),
+         kra_consent = VALUES(kra_consent),
+         onboarding_completed = VALUES(onboarding_completed)`,
+      [
+        userId,
+        profile.dob || null,
+        profile.gender || null,
+        profile.maritalStatus || null,
+        profile.city || null,
+        profile.pincode || null,
+        profile.occupation || null,
+        profile.annualIncome || null,
+        profile.tradingExperience || null,
+        profile.investorType || null,
+        profile.riskAppetite || null,
+        profile.investmentGoal || null,
+        profile.nomineeName || null,
+        profile.nomineeRelation || null,
+        profile.isPep ? 1 : 0,
+        profile.indianTaxResident === false ? 0 : 1,
+        profile.kraConsent ? 1 : 0,
+        profile.onboardingCompleted ? 1 : 0
+      ]
+    );
+    return true;
+  } catch (err) {
+    logger.debug('Investor profile DB upsert skipped', { reason: err.message });
+    return false;
+  }
+}
+
+async function getInvestorProfileDb(userId) {
+  if (!userId) return null;
+  try {
+    const [rows] = await db.query(
+      'SELECT * FROM user_investor_profiles WHERE user_id = ? LIMIT 1',
+      [userId]
+    );
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const r = rows[0];
+    return {
+      dob: r.dob ? new Date(r.dob).toISOString().split('T')[0] : '',
+      gender: r.gender || '',
+      maritalStatus: r.marital_status || '',
+      city: r.city || '',
+      pincode: r.pincode || '',
+      occupation: r.occupation || '',
+      annualIncome: r.annual_income || '',
+      tradingExperience: r.trading_experience || '',
+      investorType: r.investor_type || '',
+      riskAppetite: r.risk_appetite || '',
+      investmentGoal: r.investment_goal || '',
+      nomineeName: r.nominee_name || '',
+      nomineeRelation: r.nominee_relation || '',
+      isPep: Boolean(r.is_pep),
+      indianTaxResident: r.indian_tax_resident !== 0,
+      kraConsent: Boolean(r.kra_consent),
+      onboardingCompleted: Boolean(r.onboarding_completed)
+    };
+  } catch (err) {
+    logger.debug('Investor profile DB read skipped', { reason: err.message });
+    return null;
+  }
+}
+
 module.exports.upsertSipPlanDb = upsertSipPlanDb;
 module.exports.listSipPlansDb = listSipPlansDb;
 module.exports.persistIpoApplicationDb = persistIpoApplicationDb;
@@ -278,3 +368,5 @@ module.exports.persistBankAccountDb = persistBankAccountDb;
 module.exports.persistMutualFundHoldingDb = persistMutualFundHoldingDb;
 module.exports.deleteMutualFundHoldingDb = deleteMutualFundHoldingDb;
 module.exports.persistFnoPositionDb = persistFnoPositionDb;
+module.exports.upsertInvestorProfileDb = upsertInvestorProfileDb;
+module.exports.getInvestorProfileDb = getInvestorProfileDb;

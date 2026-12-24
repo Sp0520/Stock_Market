@@ -140,6 +140,38 @@ async function hydrateUserExtendedDataFromDb(userId, user) {
     logger.debug('F&O positions hydration skipped', { reason: err.message });
   }
 
+  // 6. Groww-style investor KYC profile
+  try {
+    const [profRows] = await db.query(
+      'SELECT * FROM user_investor_profiles WHERE user_id = ? LIMIT 1',
+      [userId]
+    );
+    if (Array.isArray(profRows) && profRows.length > 0) {
+      const r = profRows[0];
+      user.investorProfile = {
+        dob: r.dob ? new Date(r.dob).toISOString().split('T')[0] : '',
+        gender: r.gender || '',
+        maritalStatus: r.marital_status || '',
+        city: r.city || '',
+        pincode: r.pincode || '',
+        occupation: r.occupation || '',
+        annualIncome: r.annual_income || '',
+        tradingExperience: r.trading_experience || '',
+        investorType: r.investor_type || '',
+        riskAppetite: r.risk_appetite || '',
+        investmentGoal: r.investment_goal || '',
+        nomineeName: r.nominee_name || '',
+        nomineeRelation: r.nominee_relation || '',
+        isPep: Boolean(r.is_pep),
+        indianTaxResident: r.indian_tax_resident !== 0,
+        kraConsent: Boolean(r.kra_consent),
+        onboardingCompleted: Boolean(r.onboarding_completed)
+      };
+    }
+  } catch (err) {
+    logger.debug('Investor profile hydration skipped', { reason: err.message });
+  }
+
   return user;
 }
 

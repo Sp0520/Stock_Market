@@ -158,3 +158,26 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_otp_exp (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_investor_profiles (
+  user_id INT PRIMARY KEY,
+  dob DATE NULL,
+  gender VARCHAR(20) NULL,
+  marital_status VARCHAR(20) NULL,
+  city VARCHAR(100) NULL,
+  pincode VARCHAR(10) NULL,
+  occupation VARCHAR(80) NULL,
+  annual_income VARCHAR(60) NULL,
+  trading_experience VARCHAR(40) NULL,
+  investor_type VARCHAR(60) NULL,
+  risk_appetite VARCHAR(30) NULL,
+  investment_goal VARCHAR(60) NULL,
+  nominee_name VARCHAR(150) NULL,
+  nominee_relation VARCHAR(40) NULL,
+  is_pep TINYINT(1) NOT NULL DEFAULT 0,
+  indian_tax_resident TINYINT(1) NOT NULL DEFAULT 1,
+  kra_consent TINYINT(1) NOT NULL DEFAULT 0,
+  onboarding_completed TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
