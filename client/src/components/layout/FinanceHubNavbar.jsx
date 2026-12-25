@@ -15,6 +15,7 @@ import { formatINR } from '../../utils/formatters.js';
 import { NotificationCenter } from './NotificationCenter.jsx';
 import { StockAvatar } from '../common/StockAvatar.jsx';
 import { useLanguage } from '../../context/LanguageContext.jsx';
+import { useMarketData } from '../../context/MarketDataContext.jsx';
 import { searchStocks, fetchMarketIndices } from '../../services/api.js';
 
 const NON_STOCK_SEARCH_ITEMS = [
@@ -51,6 +52,7 @@ export const FinanceHubNavbar = ({
   onLogout,
 }) => {
   const { t } = useLanguage();
+  const { connected: streamConnected, dataMode } = useMarketData();
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -343,8 +345,26 @@ export const FinanceHubNavbar = ({
           </div>
         </nav>
 
-        {/* Right Section: Wallet, Notification, User & Mobile Toggle */}
+        {/* Right Section: Connection Status, Wallet, Notification, User & Mobile Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Live SSE Market Stream Status */}
+          <span
+            title={streamConnected ? `Live stream active (${dataMode || 'LIVE'})` : 'Market stream offline — retrying'}
+            aria-label={streamConnected ? 'Market data connected' : 'Market data offline'}
+            className={`hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-full border text-[10px] font-mono ${
+              streamConnected
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+              }`}
+            />
+            {streamConnected ? 'LIVE' : 'OFFLINE'}
+          </span>
+
           {/* Quick Search trigger on tiny phones */}
           <button
             type="button"

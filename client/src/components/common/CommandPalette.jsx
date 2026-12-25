@@ -31,6 +31,15 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
   const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    if (!isOpen || !listRef.current) return;
+    const activeEl = listRef.current.querySelector(`[data-cmd-index="${selectedIndex}"]`);
+    if (activeEl?.scrollIntoView) {
+      activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selectedIndex, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -134,6 +143,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-listbox"
+            aria-activedescendant={combinedItems[selectedIndex] ? `cmd-opt-${selectedIndex}` : undefined}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -145,7 +158,13 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
           </kbd>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-2 space-y-1">
+        <div
+          ref={listRef}
+          id="command-palette-listbox"
+          role="listbox"
+          aria-label="Search results"
+          className="max-h-[55vh] overflow-y-auto p-2 space-y-1"
+        >
           {loading && (
             <div className="px-3 py-2 text-xs text-slate-400 font-mono">Searching 7,900+ listings...</div>
           )}
@@ -164,6 +183,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
               return (
                 <button
                   key={item.key}
+                  id={`cmd-opt-${idx}`}
+                  data-cmd-index={idx}
+                  role="option"
+                  aria-selected={active}
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => handleChoose(item)}
@@ -206,6 +229,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onSelectStock, isA
             return (
               <button
                 key={item.key}
+                id={`cmd-opt-${idx}`}
+                data-cmd-index={idx}
+                role="option"
+                aria-selected={active}
                 type="button"
                 onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => handleChoose(item)}
