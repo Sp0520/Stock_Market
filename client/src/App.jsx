@@ -350,7 +350,7 @@ function AppShell() {
         </header>
 
         <main className="flex-1 px-3 py-5 sm:p-6 overflow-y-auto">
-          <ErrorBoundary onReset={() => navigateTo('dashboard')}>
+          <ErrorBoundary resetKey={activeTab} onReset={() => navigateTo('dashboard')}>
             <Suspense fallback={<ViewLoader />}>
               <AdminView
                 currentUser={currentUser}
@@ -472,7 +472,7 @@ function AppShell() {
       </div>
 
       <main key={activeTab} className="view-enter flex-1 px-3 py-4 sm:p-4 md:p-6 pb-24 lg:pb-8 overflow-y-auto space-y-6">
-        <ErrorBoundary onReset={() => navigateTo('dashboard')}>
+        <ErrorBoundary resetKey={activeTab} onReset={() => navigateTo('dashboard')}>
           <Suspense fallback={<ViewLoader />}>
             {activeTab === 'dashboard' && (
               <HomeDashboardView
