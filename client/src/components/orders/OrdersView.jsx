@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Calendar, RefreshCw, FileText, Receipt, X, Download, ShieldAlert, Printer } from 'lucide-react';
 import { EmptyState } from '../common/EmptyState.jsx';
-import { fetchTransactions, fetchPortfolio } from '../../services/api.js';
+import { fetchTransactions, fetchPortfolio, fetchTradeJournalApi, saveTradeJournalApi } from '../../services/api.js';
 import { fetchTriggerOrders, createTriggerOrderApi, cancelTriggerOrderApi } from '../../services/phase2Api.js';
 import { BracketOrderPanel } from './BracketOrderPanel.jsx';
 import { formatINR } from '../../utils/formatters.js';
@@ -35,6 +35,15 @@ export const OrdersView = () => {
 
   useEffect(() => {
     loadTriggers();
+    if (localStorage.getItem('authToken')) {
+      fetchTradeJournalApi()
+        .then((serverEntries) => {
+          if (serverEntries && typeof serverEntries === 'object' && Object.keys(serverEntries).length > 0) {
+            setJournalMap((prev) => ({ ...prev, ...serverEntries }));
+          }
+        })
+        .catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -96,10 +105,17 @@ export const OrdersView = () => {
     setJournalDraft({ tag: entry?.tag || '', note: entry?.note || '' });
   }, [selectedReceiptOrder, journalMap]);
 
-  const handleSaveJournal = () => {
+  const handleSaveJournal = async () => {
     if (!selectedReceiptOrder?.id) return;
     const updated = saveTradeJournalEntry(selectedReceiptOrder.id, journalDraft, journalMap);
     setJournalMap(updated);
+    if (localStorage.getItem('authToken')) {
+      try {
+        await saveTradeJournalApi(selectedReceiptOrder.id, journalDraft);
+      } catch {
+        // Keep local copy even if offline
+      }
+    }
     toast.success('Trade journal note saved.');
   };
 

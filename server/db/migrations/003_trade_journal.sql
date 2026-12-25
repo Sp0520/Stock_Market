@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS trade_journal (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  order_id VARCHAR(128) NOT NULL,
+  tag VARCHAR(48) NOT NULL DEFAULT '',
+  note TEXT,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_user_order (user_id, order_id),
+  INDEX idx_journal_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

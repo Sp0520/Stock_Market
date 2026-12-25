@@ -99,6 +99,7 @@ const { createBankRouter } = require('./routes/bank');
 const { createWatchlistRouter } = require('./routes/watchlist');
 const { createAdminRouter } = require('./routes/admin');
 const { createFundsRouter } = require('./routes/funds');
+const { createJournalRouter } = require('./routes/journal');
 const { createChallenge: createOtpChallenge, verifyChallengePersistent: verifyOtpChallengePersistent } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
@@ -3775,6 +3776,7 @@ app.use('/api/logo', logosRouter);
 app.use('/api/orders/triggers', orderRateLimiter, triggersRouter);
 app.use('/api/alerts', orderRateLimiter, alertsRouter);
 app.use('/api/watchlists', orderRateLimiter, watchlistsRouter);
+app.use('/api', orderRateLimiter, createJournalRouter({ db, isAdminUserId }));
 app.use('/api', createBacktestRouter({ stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));

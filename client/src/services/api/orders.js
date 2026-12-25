@@ -23,3 +23,18 @@ export const fetchTransactionsApi = async () => {
   const res = await fetch(`${getApiBaseUrl()}/transactions`, { headers: getAuthHeaders() });
   return handleApiResponse(res);
 };
+
+export const fetchTradeJournalApi = async () => {
+  const res = await fetch(`${getApiBaseUrl()}/journal`, { headers: getAuthHeaders() });
+  const json = await handleApiResponse(res);
+  return json.data || {};
+};
+
+export const saveTradeJournalApi = async (orderId, { tag = '', note = '' }) => {
+  const res = await fetch(`${getApiBaseUrl()}/journal/${encodeURIComponent(orderId)}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ tag, note })
+  });
+  return handleApiResponse(res);
+};
