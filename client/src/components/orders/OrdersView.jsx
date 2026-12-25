@@ -9,6 +9,7 @@ import { Card3D } from '../common/Card3D.jsx';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
+import { TRADE_JOURNAL_TAGS, loadTradeJournal, saveTradeJournalEntry } from '../../utils/tradeJournal.js';
 
 export const OrdersView = () => {
   const toast = useToast();
@@ -84,8 +85,23 @@ export const OrdersView = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  // Selected Order for Receipt Modal
+  // Selected Order for Receipt Modal & Trade Journal
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState(null);
+  const [journalMap, setJournalMap] = useState(() => loadTradeJournal());
+  const [journalDraft, setJournalDraft] = useState({ tag: '', note: '' });
+
+  useEffect(() => {
+    if (!selectedReceiptOrder?.id) return;
+    const entry = journalMap[selectedReceiptOrder.id];
+    setJournalDraft({ tag: entry?.tag || '', note: entry?.note || '' });
+  }, [selectedReceiptOrder, journalMap]);
+
+  const handleSaveJournal = () => {
+    if (!selectedReceiptOrder?.id) return;
+    const updated = saveTradeJournalEntry(selectedReceiptOrder.id, journalDraft, journalMap);
+    setJournalMap(updated);
+    toast.success('Trade journal note saved.');
+  };
 
   // Fallback Mock Data for sandbox mode when not logged in
   const getMockTransactions = () => [
@@ -801,6 +817,52 @@ export const OrdersView = () => {
                   <span className={selectedReceiptOrder.type === 'BUY' ? 'text-rose-400 text-base' : 'text-emerald-400 text-base'}>
                     {formatINR(selectedReceiptOrder.totalAmount)}
                   </span>
+                </div>
+
+                {/* Trade Journal (Strategy Tag & Notes) */}
+                <div className="border-t border-white/10 pt-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                      Trade Journal
+                    </span>
+                    {journalMap[selectedReceiptOrder.id]?.updatedAt && (
+                      <span className="text-[9px] text-slate-500 font-mono">Saved</span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TRADE_JOURNAL_TAGS.map((tag) => {
+                      const active = journalDraft.tag === tag;
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setJournalDraft((prev) => ({ ...prev, tag: active ? '' : tag }))}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                              : 'bg-slate-950/60 border-white/10 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={journalDraft.note}
+                    onChange={(e) => setJournalDraft((prev) => ({ ...prev, note: e.target.value }))}
+                    placeholder="Add entry rationale, target plan, or lesson learned..."
+                    className="w-full rounded-xl bg-slate-950/70 border border-white/10 px-3 py-2 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500/50 resize-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveJournal}
+                    className="w-full py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold transition-colors"
+                  >
+                    Save Journal Note
+                  </button>
                 </div>
               </div>
 

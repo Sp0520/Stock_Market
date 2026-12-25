@@ -9,6 +9,7 @@ import {
 } from '../src/utils/fnoFallback.js';
 import { exportRowsToCsv } from '../src/utils/exportCsv.js';
 import { isNetworkError, handleApiResponse } from '../src/services/api/core.js';
+import { TRADE_JOURNAL_TAGS, saveTradeJournalEntry } from '../src/utils/tradeJournal.js';
 
 test('getFallbackSpot resolves known stocks, strips exchange suffix, and falls back cleanly', () => {
   const rel = getFallbackSpot('RELIANCE');
@@ -110,4 +111,14 @@ test('handleApiResponse parses JSON success and throws structured errors', async
     () => handleApiResponse(errRes),
     (err) => /Bad request/.test(err.message)
   );
+});
+
+test('saveTradeJournalEntry persists, trims, and clears order notes cleanly', () => {
+  assert.ok(TRADE_JOURNAL_TAGS.includes('Swing'));
+  const added = saveTradeJournalEntry('ORD_101', { tag: 'Breakout', note: '  Clean volume breakout  ' }, {});
+  assert.equal(added.ORD_101.tag, 'Breakout');
+  assert.equal(added.ORD_101.note, 'Clean volume breakout');
+
+  const cleared = saveTradeJournalEntry('ORD_101', { tag: '', note: '   ' }, added);
+  assert.equal(cleared.ORD_101, undefined);
 });
