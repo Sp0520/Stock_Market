@@ -872,13 +872,24 @@ export const OrdersView = () => {
                     placeholder="Add entry rationale, target plan, or lesson learned..."
                     className="w-full rounded-xl bg-slate-950/70 border border-white/10 px-3 py-2 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500/50 resize-none"
                   />
-                  <button
-                    type="button"
-                    onClick={handleSaveJournal}
-                    className="w-full py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold transition-colors"
-                  >
-                    Save Journal Note
-                  </button>
+                  <div className="flex gap-2 no-print">
+                    <button
+                      type="button"
+                      onClick={handleSaveJournal}
+                      className="flex-1 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold transition-colors"
+                    >
+                      Save Journal Note
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-white/10 text-slate-200 text-[11px] font-bold transition-colors"
+                      title="Print or Save Contract Note as PDF"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      PDF
+                    </button>
+                  </div>
                 </div>
               </div>
 
