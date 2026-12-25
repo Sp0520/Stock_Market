@@ -100,6 +100,7 @@ const { createWatchlistRouter } = require('./routes/watchlist');
 const { createAdminRouter } = require('./routes/admin');
 const { createFundsRouter } = require('./routes/funds');
 const { createJournalRouter } = require('./routes/journal');
+const { createProfileRouter } = require('./routes/profile');
 const { createChallenge: createOtpChallenge, verifyChallengePersistent: verifyOtpChallengePersistent } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
@@ -1622,76 +1623,12 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.get('/api/auth/me', authenticateToken, (req, res) => {
-  const isAdmin =
-    String(req.user?.role || '').toLowerCase() === 'admin' &&
-    String(req.user?.email || '').trim().toLowerCase() === ADMIN_ACCOUNT.email;
-  const sessionUser = getUserSessionData(req.user.id);
-  res.json({
-    success: true,
-    user: {
-      id: req.user.id,
-      email: req.user.email,
-      name: req.user.name,
-      role: isAdmin ? 'admin' : 'user',
-      investorProfile: sessionUser?.investorProfile || null
-    }
-  });
-});
-
-app.get('/api/user/profile', authenticateToken, async (req, res) => {
-  const sessionUser = getUserSessionData(req.user.id);
-  let profile = sessionUser?.investorProfile || null;
-  if (!profile) {
-    profile = await getInvestorProfileDb(req.user.id);
-    if (profile && sessionUser) sessionUser.investorProfile = profile;
-  }
-  res.json({ success: true, investorProfile: profile || null });
-});
-
-app.put('/api/user/profile', authenticateToken, async (req, res) => {
-  const sessionUser = getUserSessionData(req.user.id);
-  const incoming = req.body?.investorProfile || req.body || {};
-  const pincode = String(incoming.pincode || '').trim();
-  if (pincode && !/^\d{6}$/.test(pincode)) {
-    return res.status(400).json({ success: false, message: 'Please enter a valid 6-digit Indian pincode.' });
-  }
-  const merged = {
-    ...(sessionUser?.investorProfile || {}),
-    dob: String(incoming.dob ?? sessionUser?.investorProfile?.dob ?? '').trim(),
-    gender: String(incoming.gender ?? sessionUser?.investorProfile?.gender ?? '').trim(),
-    maritalStatus: String(incoming.maritalStatus ?? sessionUser?.investorProfile?.maritalStatus ?? '').trim(),
-    city: String(incoming.city ?? sessionUser?.investorProfile?.city ?? '').trim(),
-    pincode,
-    occupation: String(incoming.occupation ?? sessionUser?.investorProfile?.occupation ?? '').trim(),
-    annualIncome: String(incoming.annualIncome ?? sessionUser?.investorProfile?.annualIncome ?? '').trim(),
-    tradingExperience: String(incoming.tradingExperience ?? sessionUser?.investorProfile?.tradingExperience ?? '').trim(),
-    investorType: String(incoming.investorType ?? sessionUser?.investorProfile?.investorType ?? '').trim(),
-    riskAppetite: String(incoming.riskAppetite ?? sessionUser?.investorProfile?.riskAppetite ?? '').trim(),
-    investmentGoal: String(incoming.investmentGoal ?? sessionUser?.investorProfile?.investmentGoal ?? '').trim(),
-    nomineeName: String(incoming.nomineeName ?? sessionUser?.investorProfile?.nomineeName ?? '').trim(),
-    nomineeRelation: String(incoming.nomineeRelation ?? sessionUser?.investorProfile?.nomineeRelation ?? '').trim(),
-    isPep: Boolean(incoming.isPep ?? sessionUser?.investorProfile?.isPep),
-    indianTaxResident: incoming.indianTaxResident === undefined ? (sessionUser?.investorProfile?.indianTaxResident !== false) : Boolean(incoming.indianTaxResident),
-    kraConsent: Boolean(incoming.kraConsent ?? sessionUser?.investorProfile?.kraConsent),
-    onboardingCompleted: true
-  };
-  if (sessionUser) sessionUser.investorProfile = merged;
-  await upsertInvestorProfileDb(req.user.id, merged);
-  res.json({ success: true, message: 'Investor profile saved.', investorProfile: merged });
-});
-
-app.post('/api/auth/logout', authenticateToken, (req, res) => {
-  revokeToken(req.token, req.user?.exp);
-  logAuditEvent({
-    userId: req.user?.id,
-    action: 'USER_LOGOUT',
-    entityType: 'AUTH',
-    entityId: String(req.user?.id || ''),
-    ipAddress: getClientIp(req)
-  }).catch(() => {});
-  res.json({ success: true, message: 'Logged out and session token revoked.' });
-});
+app.use('/api', createProfileRouter({
+  adminAccount: ADMIN_ACCOUNT,
+  getUserSessionData,
+  getInvestorProfileDb,
+  upsertInvestorProfileDb
+}));
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   const parsed = parseLoginIdentifier(req.body?.email || req.body?.identifier);
