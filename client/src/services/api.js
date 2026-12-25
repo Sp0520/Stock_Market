@@ -94,7 +94,16 @@ import {
   handleApiResponse as handleResponse,
   isNetworkError
 } from './api/core.js';
-export { getApiBaseUrl };
+export { getApiBaseUrl, getHeaders as getAuthHeaders, handleResponse as handleApiResponse, isNetworkError };
+export * from './api/auth.js';
+export * from './api/market.js';
+export * from './api/orders.js';
+export * from './api/fno.js';
+export * from './api/wealth.js';
+export * from './api/news.js';
+export * from './api/alerts.js';
+export * from './api/backtest.js';
+export * from './api/watchlists.js';
 
 const API_BASE_URL = getApiBaseUrl();
 

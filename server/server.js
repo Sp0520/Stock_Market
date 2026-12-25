@@ -95,6 +95,8 @@ const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
 const createNewsRouter = require('./routes/news');
 const createFnoRouter = require('./routes/fno');
+const { createBankRouter } = require('./routes/bank');
+const { createWatchlistRouter } = require('./routes/watchlist');
 const { createChallenge: createOtpChallenge, verifyChallengePersistent: verifyOtpChallengePersistent } = require('./utils/otpStore');
 
 const formatBseMarketCap = (mcCr) => {
@@ -2767,93 +2769,13 @@ app.post('/api/orders/place', authenticateToken, orderRateLimiter, async (req, r
 });
 
 // === WATCHLIST ENDPOINTS ===
-app.get('/api/watchlist', authenticateToken, async (req, res) => {
-  const userId = req.user.id;
-  try {
-    if (isAdminUserId(userId)) {
-      throw new Error('Admin personal watchlist uses isolated session store');
-    }
-    const [rows] = await db.query("SELECT symbol FROM watchlist WHERE user_id=?", [userId]);
-    const symbols = rows.map(r => r.symbol);
-    
-    // Fetch live prices for watched symbols
-    const results = [];
-    for (const sym of symbols) {
-      const data = await fetchYahooPrice(sym);
-      if (data) {
-        results.push(data);
-      } else {
-        const local = STOCKS_DATABASE.find(s => s.symbol === sym);
-        if (local) {
-          results.push(local);
-        }
-      }
-    }
-
-    res.json({ success: true, data: results });
-  } catch (err) {
-    console.warn("Failed to fetch watchlist from DB, using in-memory watchlist:", err.message);
-    const user = getUserSessionData(userId);
-    const symbols = user.watchlist || ["RELIANCE", "TCS", "INFY"];
-    
-    const results = [];
-    for (const sym of symbols) {
-      const data = await fetchYahooPrice(sym);
-      if (data) {
-        results.push(data);
-      } else {
-        const local = STOCKS_DATABASE.find(s => s.symbol === sym);
-        if (local) {
-          results.push(local);
-        }
-      }
-    }
-    res.json({ success: true, data: results });
-  }
-});
-
-app.post('/api/watchlist', authenticateToken, async (req, res) => {
-  const userId = req.user.id;
-  const { symbol } = req.body;
-  if (!symbol) return res.status(400).json({ success: false, message: "Symbol is required" });
-  const symClean = symbol.toUpperCase().trim();
-
-  try {
-    if (isAdminUserId(userId)) {
-      throw new Error('Admin personal watchlist uses isolated session store');
-    }
-    await db.query("INSERT IGNORE INTO watchlist (user_id, symbol) VALUES (?, ?)", [userId, symClean]);
-    res.json({ success: true, message: `${symClean} added to watchlist` });
-  } catch (err) {
-    console.warn("Failed to add to DB watchlist, adding in-memory:", err.message);
-    const user = getUserSessionData(userId);
-    if (!user.watchlist) user.watchlist = [];
-    if (!user.watchlist.includes(symClean)) {
-      user.watchlist.push(symClean);
-    }
-    res.json({ success: true, message: `${symClean} added to watchlist (Sandbox)` });
-  }
-});
-
-app.delete('/api/watchlist/:symbol', authenticateToken, async (req, res) => {
-  const userId = req.user.id;
-  const symbol = req.params.symbol.toUpperCase();
-
-  try {
-    if (isAdminUserId(userId)) {
-      throw new Error('Admin personal watchlist uses isolated session store');
-    }
-    await db.query("DELETE FROM watchlist WHERE user_id=? AND symbol=?", [userId, symbol]);
-    res.json({ success: true, message: `${symbol} removed from watchlist` });
-  } catch (err) {
-    console.warn("Failed to remove from DB watchlist, removing in-memory:", err.message);
-    const user = getUserSessionData(userId);
-    if (user.watchlist) {
-      user.watchlist = user.watchlist.filter(s => s !== symbol);
-    }
-    res.json({ success: true, message: `${symbol} removed from watchlist (Sandbox)` });
-  }
-});
+app.use('/api', createWatchlistRouter({
+  db,
+  isAdminUserId,
+  fetchYahooPrice,
+  stocksDatabase: STOCKS_DATABASE,
+  getUserSessionData
+}));
 
 // === FUNDS DEPOSIT & WITHDRAWAL ===
 app.post('/api/funds/deposit', authenticateToken, async (req, res) => {
@@ -4314,68 +4236,11 @@ app.use('/api', createFnoRouter({
 // ============================================================
 // 9. LINKED BANK ACCOUNTS & RAZORPAY CHECKOUT
 // ============================================================
-app.get('/api/bank/accounts', authenticateToken, async (req, res) => {
-  const user = await syncUserBalanceAndTxnsFromDb(req.user.id);
-  res.json({
-    success: true,
-    availableBalance: user.availableBalance,
-    accounts: user.bankAccounts || [],
-    transactions: (user.transactions || []).slice(0, 20)
-  });
-});
-
-app.post('/api/bank/accounts', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const { accountHolder, bankName, accountNumber, ifsc } = req.body;
-
-  if (!accountHolder || !bankName || !accountNumber || !ifsc) {
-    return res.status(400).json({ success: false, message: "All bank account fields are required." });
-  }
-
-  const cleanAcc = String(accountNumber).replace(/\s+/g, '');
-  if (!/^\d{8,18}$/.test(cleanAcc)) {
-    return res.status(400).json({ success: false, message: "Account number must be 8 to 18 digits." });
-  }
-
-  const cleanIfsc = String(ifsc).toUpperCase().trim();
-  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-    return res.status(400).json({ success: false, message: "Invalid IFSC code format (e.g. HDFC0000240)." });
-  }
-
-  if (!user.bankAccounts) user.bankAccounts = [];
-  user.bankAccounts.forEach(b => { b.isPrimary = false; });
-
-  const maskedAccount = `XXXX-XXXX-${cleanAcc.slice(-4)}`;
-  const newBank = {
-    id: `BANK_${Date.now()}`,
-    accountHolder: accountHolder.trim(),
-    bankName: bankName.trim(),
-    maskedAccount,
-    ifsc: cleanIfsc,
-    isPrimary: true,
-    verified: true
-  };
-  user.bankAccounts.unshift(newBank);
-  persistBankAccountDb(userId, newBank).catch(() => {});
-
-  res.json({
-    success: true,
-    message: `Bank account ${newBank.bankName} (${maskedAccount}) linked & verified.`,
-    account: newBank,
-    accounts: user.bankAccounts
-  });
-});
-
-app.delete('/api/bank/accounts/:id', authenticateToken, (req, res) => {
-  const user = getUserSessionData(req.user.id);
-  const id = req.params.id;
-  if (!user.bankAccounts) user.bankAccounts = [];
-  user.bankAccounts = user.bankAccounts.filter(b => b.id !== id);
-  if (user.bankAccounts.length > 0 && !user.bankAccounts.some(b => b.isPrimary)) {
-    user.bankAccounts[0].isPrimary = true;
-  }
-  res.json({ success: true, accounts: user.bankAccounts });
-});
+app.use('/api', createBankRouter({
+  syncUserBalanceAndTxnsFromDb,
+  getUserSessionData,
+  persistBankAccountDb
+}));
 
 app.post('/api/razorpay/create-order', authenticateToken, async (req, res) => {
   const numAmt = parsePositiveAmount(req.body.amount, { min: 10, max: 10_000_000 });

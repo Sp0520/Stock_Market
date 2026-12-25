@@ -38,7 +38,7 @@ If you prefer manual configuration:
 - `npm run build` runs:
   1. `npm install --prefix client`
   2. `npm run build --prefix client` (compiles 3D React TypeScript app into `client/dist`)
-  3. `npm install --prefix server`
+  3. `npm install` (root `package.json` is the single backend dependency manifest)
 - `npm start` launches `server/server.js`, which serves both:
   - **REST API Endpoints**: `/api/stocks`, `/api/indices`, `/api/orders`, `/api/ai/insights`
   - **Single-Page Application (SPA)**: Serves static 3D UI assets from `client/dist`

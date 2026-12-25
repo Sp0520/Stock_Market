@@ -3,6 +3,10 @@
   "version": "2.1.0",
   "description": "Production-Ready Indian Stock Market Trading Platform (NSE & BSE) powered by Node.js, Express, and React.js",
   "main": "server/server.js",
+  "engines": {
+    "node": "22.x",
+    "npm": ">=10"
+  },
   "scripts": {
     "build": "npm ci --include=dev && npm --prefix client ci --include=dev && npm --prefix client run build",
     "start": "node server/server.js",
@@ -17,9 +21,6 @@
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.23.2",
     "nodemailer": "^10.6.7"
-  },
-  "devDependencies": {
-    "pptxgenjs": "^4.0.0"
   },
   "keywords": [
     "indian-stock-market",
