@@ -4,9 +4,20 @@ const db = require('../config/db');
 const logger = require('./logger');
 
 const OTP_STORE = new Map();
+const MAX_OTP_ENTRIES = 10_000;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_COOLDOWN_MS = 20 * 1000;
 const MAX_ATTEMPTS = 5;
+
+const cleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of OTP_STORE.entries()) {
+    if (entry.expiresAt <= now) {
+      OTP_STORE.delete(key);
+    }
+  }
+}, 5 * 60 * 1000);
+if (cleanupTimer.unref) cleanupTimer.unref();
 
 function makeChallengeKey(purpose, identifier) {
   return `${String(purpose || 'LOGIN').toUpperCase()}:${String(identifier || '').trim().toLowerCase()}`;
@@ -22,6 +33,10 @@ function createChallenge(purpose, identifier, { ttlMs = DEFAULT_TTL_MS, cooldown
   if (existing && now - existing.lastSentAt < cooldownMs) {
     const waitSec = Math.ceil((cooldownMs - (now - existing.lastSentAt)) / 1000);
     return { cooldown: true, waitSec };
+  }
+  if (!existing && OTP_STORE.size >= MAX_OTP_ENTRIES) {
+    const oldestKey = OTP_STORE.keys().next().value;
+    if (oldestKey !== undefined) OTP_STORE.delete(oldestKey);
   }
   const otp = String(crypto.randomInt(100000, 1000000));
   const record = {

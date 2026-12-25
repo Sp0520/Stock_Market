@@ -122,6 +122,16 @@ test('createRateLimiter bounds memory with maxKeys eviction', () => {
   assert.equal(callForIp('10.0.0.1'), 200); // allowed again because evicted
 });
 
+test('otpStore exports safe bounded challenge helpers', () => {
+  const { createChallenge, verifyChallenge, clearOtpStoreForTests } = require('../utils/otpStore');
+  clearOtpStoreForTests();
+  const c = createChallenge('LOGIN', 'bounded@example.com');
+  assert.equal(c.cooldown, false);
+  assert.match(c.otp, /^\d{6}$/);
+  assert.equal(verifyChallenge('LOGIN', 'bounded@example.com', c.otp).ok, true);
+  clearOtpStoreForTests();
+});
+
 test('Razorpay signature check validates HMAC and rejects tampered signatures', () => {
   const prevSecret = process.env.RAZORPAY_KEY_SECRET;
   const testSecret = 'rzp_unit_test_secret_123';
