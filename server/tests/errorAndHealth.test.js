@@ -6,6 +6,8 @@ const http = require('node:http');
 
 const app = require('../server');
 const errorHandler = require('../middleware/errorHandler');
+const { redactMeta } = require('../utils/logger');
+const { getObservabilitySnapshot } = require('../middleware/observability');
 
 const startServer = () =>
   new Promise((resolve) => {
@@ -81,4 +83,31 @@ test('errorHandler returns 413 PAYLOAD_TOO_LARGE for oversized bodies', () => {
 
   assert.equal(statusCode, 413);
   assert.equal(body.code, 'PAYLOAD_TOO_LARGE');
+});
+
+test('logger redactMeta strips secrets and PII recursively', () => {
+  const clean = redactMeta({
+    email: 'user@example.com',
+    password: 'super-secret-password',
+    nested: {
+      otp: '123456',
+      token: 'jwt-abc',
+      pan: 'ABCDE1234F',
+      safe: 'keep-me'
+    }
+  });
+  assert.equal(clean.email, 'user@example.com');
+  assert.equal(clean.password, '[REDACTED]');
+  assert.equal(clean.nested.otp, '[REDACTED]');
+  assert.equal(clean.nested.token, '[REDACTED]');
+  assert.equal(clean.nested.pan, '[REDACTED]');
+  assert.equal(clean.nested.safe, 'keep-me');
+});
+
+test('getObservabilitySnapshot exposes p95/p99, slowRequests, and activeRequests', () => {
+  const snap = getObservabilitySnapshot();
+  assert.equal(typeof snap.activeRequests, 'number');
+  assert.equal(typeof snap.slowRequests, 'number');
+  assert.equal(typeof snap.p95LatencyMs, 'number');
+  assert.equal(typeof snap.p99LatencyMs, 'number');
 });
