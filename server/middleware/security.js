@@ -28,7 +28,12 @@ function securityHeaders(req, res, next) {
   next();
 }
 
-function createRateLimiter({ windowMs = 60_000, max = 60, message = 'Too many requests. Please slow down.' } = {}) {
+function createRateLimiter({
+  windowMs = 60_000,
+  max = 60,
+  maxKeys = 10_000,
+  message = 'Too many requests. Please slow down.'
+} = {}) {
   const hits = new Map();
 
   // Periodic cleanup to prevent unbounded memory growth
@@ -49,6 +54,11 @@ function createRateLimiter({ windowMs = 60_000, max = 60, message = 'Too many re
 
     let entry = hits.get(key);
     if (!entry || now - entry.start > windowMs) {
+      // Bound memory even during a distributed IP flood inside one window
+      if (hits.size >= maxKeys && !hits.has(key)) {
+        const oldestKey = hits.keys().next().value;
+        if (oldestKey !== undefined) hits.delete(oldestKey);
+      }
       entry = { count: 1, start: now };
       hits.set(key, entry);
     } else {
@@ -56,8 +66,10 @@ function createRateLimiter({ windowMs = 60_000, max = 60, message = 'Too many re
     }
 
     const remaining = Math.max(0, max - entry.count);
+    const resetEpochSec = Math.ceil((entry.start + windowMs) / 1000);
     res.setHeader('X-RateLimit-Limit', String(max));
     res.setHeader('X-RateLimit-Remaining', String(remaining));
+    res.setHeader('X-RateLimit-Reset', String(resetEpochSec));
 
     if (entry.count > max) {
       const retryAfterSec = Math.ceil((windowMs - (now - entry.start)) / 1000);

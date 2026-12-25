@@ -100,6 +100,26 @@ test('createRateLimiter blocks requests exceeding limit within window', () => {
   assert.equal(passed, 2);
   assert.equal(r3.out.statusCode, 429);
   assert.equal(r3.out.body.success, false);
+  assert.ok(Number(r3.out.headers['X-RateLimit-Reset']) > 0);
+});
+
+test('createRateLimiter bounds memory with maxKeys eviction', () => {
+  const limiter = createRateLimiter({ windowMs: 60_000, max: 1, maxKeys: 2 });
+  const callForIp = (ip) => {
+    const out = { statusCode: 200 };
+    const req = { ip, headers: {} };
+    const res = {
+      setHeader: () => {},
+      status: (c) => { out.statusCode = c; return { json: () => out }; }
+    };
+    limiter(req, res, () => {});
+    return out.statusCode;
+  };
+
+  assert.equal(callForIp('10.0.0.1'), 200);
+  assert.equal(callForIp('10.0.0.2'), 200);
+  assert.equal(callForIp('10.0.0.3'), 200); // evicts 10.0.0.1
+  assert.equal(callForIp('10.0.0.1'), 200); // allowed again because evicted
 });
 
 test('Razorpay signature check validates HMAC and rejects tampered signatures', () => {
