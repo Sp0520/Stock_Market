@@ -67,5 +67,19 @@ export const handleApiResponse = async (res) => {
   return json;
 };
 
+export const apiFetch = async (path, options = {}) => {
+  const baseUrl = getApiBaseUrl();
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const res = await fetch(`${baseUrl}${normalizedPath}`, {
+    credentials: 'same-origin',
+    ...options,
+    headers: {
+      ...getAuthHeaders(),
+      ...(options.headers || {})
+    }
+  });
+  return handleApiResponse(res);
+};
+
 export const isNetworkError = (err) =>
   err instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(err?.message || '');

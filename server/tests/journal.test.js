@@ -62,6 +62,24 @@ test('trade journal routes require auth and support upsert, list, and clear', as
     assert.equal(list.status, 200);
     assert.equal(list.json.data.ORD_9001.tag, 'Swing');
 
+    await requestJson(baseUrl, '/api/journal/ORD_9002', {
+      method: 'PUT',
+      headers: auth,
+      body: { tag: 'Swing', note: 'Breakout follow-through' }
+    });
+    await requestJson(baseUrl, '/api/journal/ORD_9003', {
+      method: 'PUT',
+      headers: auth,
+      body: { tag: 'Intraday', note: '' }
+    });
+
+    const analytics = await requestJson(baseUrl, '/api/journal/analytics', { headers: auth });
+    assert.equal(analytics.status, 200);
+    assert.equal(analytics.json.data.totalEntries, 3);
+    assert.equal(analytics.json.data.notesCount, 2);
+    assert.equal(analytics.json.data.topTag, 'Swing');
+    assert.equal(analytics.json.data.byTag[0].count, 2);
+
     const cleared = await requestJson(baseUrl, '/api/journal/ORD_9001', {
       method: 'PUT',
       headers: auth,

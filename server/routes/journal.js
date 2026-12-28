@@ -41,6 +41,62 @@ function createJournalRouter({ db, isAdminUserId }) {
     return res.json({ success: true, data: entries });
   });
 
+  router.get('/journal/analytics', authenticateToken, async (req, res) => {
+    const userId = String(req.user.id);
+    const bucket = getUserBucket(userId);
+    let entries = {};
+
+    if (!isAdminUserId(req.user.id)) {
+      try {
+        const [rows] = await db.query(
+          'SELECT order_id, tag, note, updated_at FROM trade_journal WHERE user_id = ?',
+          [userId]
+        );
+        for (const r of rows || []) {
+          entries[r.order_id] = {
+            tag: r.tag || '',
+            note: r.note || '',
+            updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString()
+          };
+        }
+      } catch {
+        for (const [orderId, val] of bucket.entries()) entries[orderId] = val;
+      }
+    } else {
+      for (const [orderId, val] of bucket.entries()) entries[orderId] = val;
+    }
+
+    const values = Object.values(entries);
+    const tagCounts = {};
+    let notesCount = 0;
+
+    for (const item of values) {
+      const tag = String(item?.tag || '').trim() || 'Untagged';
+      tagCounts[tag] = (tagCounts[tag] || 0) + 1;
+      if (String(item?.note || '').trim()) notesCount += 1;
+    }
+
+    const totalEntries = values.length;
+    const byTag = Object.entries(tagCounts)
+      .map(([tag, count]) => ({
+        tag,
+        count,
+        sharePercent: totalEntries > 0 ? Number(((count / totalEntries) * 100).toFixed(1)) : 0
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    return res.json({
+      success: true,
+      data: {
+        totalEntries,
+        notesCount,
+        uniqueTags: byTag.filter((t) => t.tag !== 'Untagged').length,
+        topTag: byTag[0]?.tag || null,
+        byTag
+      }
+    });
+  });
+
   router.put('/journal/:orderId', authenticateToken, async (req, res) => {
     const userId = String(req.user.id);
     const orderId = String(req.params.orderId || '').trim().slice(0, 128);

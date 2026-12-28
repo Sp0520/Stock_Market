@@ -51,6 +51,7 @@ const {
   CORS_ORIGINS,
   APP_VERSION
 } = require('./config/env');
+const { setAuthCookie } = require('./utils/authCookies');
 const { authenticateToken, optionalAuthenticateToken, requireAdmin } = require('./middleware/authMiddleware');
 const errorHandler = require('./middleware/errorHandler');
 const {
@@ -1493,6 +1494,7 @@ app.post('/api/auth/signup', async (req, res) => {
     }
 
     const token = jwt.sign({ id: userId, email: email, name: `${firstname} ${lastname}`, role: 'user' }, JWT_SECRET, { expiresIn: '7d' });
+    setAuthCookie(res, token);
 
     return res.json({
       success: true,
@@ -1556,6 +1558,7 @@ app.post('/api/auth/login', async (req, res) => {
         JWT_SECRET,
         { expiresIn: '7d' }
       );
+      setAuthCookie(res, token);
       return res.json({
         success: true,
         token,
@@ -1599,6 +1602,7 @@ app.post('/api/auth/login', async (req, res) => {
       JWT_SECRET,
       { expiresIn: '7d' }
     );
+    setAuthCookie(res, token);
 
     return res.json({
       success: true,

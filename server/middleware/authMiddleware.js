@@ -1,11 +1,15 @@
 const jwt = require('jsonwebtoken');
 const { JWT_SECRET, ADMIN_EMAIL } = require('../config/env');
 const { isTokenRevokedPersistent } = require('../utils/tokenRevocation');
+const { getAuthCookie } = require('../utils/authCookies');
 
 const extractBearerToken = (req) => {
   const authHeader = req.headers['authorization'];
-  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-  return authHeader.slice(7).trim() || null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+  return getAuthCookie(req);
 };
 
 const authenticateToken = async (req, res, next) => {

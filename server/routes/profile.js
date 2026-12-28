@@ -1,6 +1,7 @@
 const express = require('express');
 const { authenticateToken } = require('../middleware/authMiddleware');
 const { revokeToken } = require('../utils/tokenRevocation');
+const { clearAuthCookie } = require('../utils/authCookies');
 const { logAuditEvent, getClientIp } = require('../services/auditService');
 
 function createProfileRouter({
@@ -73,6 +74,7 @@ function createProfileRouter({
 
   router.post('/auth/logout', authenticateToken, (req, res) => {
     revokeToken(req.token, req.user?.exp);
+    clearAuthCookie(res);
     logAuditEvent({
       userId: req.user?.id,
       action: 'USER_LOGOUT',

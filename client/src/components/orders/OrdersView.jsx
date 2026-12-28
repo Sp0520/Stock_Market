@@ -4,6 +4,7 @@ import { EmptyState } from '../common/EmptyState.jsx';
 import { fetchTransactions, fetchPortfolio, fetchTradeJournalApi, saveTradeJournalApi } from '../../services/api.js';
 import { fetchTriggerOrders, createTriggerOrderApi, cancelTriggerOrderApi } from '../../services/phase2Api.js';
 import { BracketOrderPanel } from './BracketOrderPanel.jsx';
+import { TradeJournalAnalytics } from './TradeJournalAnalytics.jsx';
 import { formatINR } from '../../utils/formatters.js';
 import { Card3D } from '../common/Card3D.jsx';
 import { exportRowsToCsv } from '../../utils/exportCsv.js';
@@ -98,6 +99,7 @@ export const OrdersView = () => {
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState(null);
   const [journalMap, setJournalMap] = useState(() => loadTradeJournal());
   const [journalDraft, setJournalDraft] = useState({ tag: '', note: '' });
+  const [activeJournalTag, setActiveJournalTag] = useState('');
 
   useEffect(() => {
     if (!selectedReceiptOrder?.id) return;
@@ -292,7 +294,15 @@ export const OrdersView = () => {
     return matchesSearch && matchesType && matchesDate;
   });
 
-  const activeRecords = activeTab === 'TRANSACTIONS' ? filteredTxs : filteredOrders;
+  const rawActiveRecords = activeTab === 'TRANSACTIONS' ? filteredTxs : filteredOrders;
+  const activeRecords = activeJournalTag
+    ? rawActiveRecords.filter((item) => {
+        const entry = journalMap[item.id];
+        if (!entry) return false;
+        const itemTag = String(entry.tag || '').trim() || 'Untagged';
+        return itemTag === activeJournalTag;
+      })
+    : rawActiveRecords;
 
   const handleExportCsv = () => {
     const filename = activeTab === 'TRANSACTIONS' ? 'finnexa-wallet-ledger.csv' : 'finnexa-executed-orders.csv';
@@ -500,6 +510,7 @@ export const OrdersView = () => {
               setEndDate('');
               setSearchQuery('');
               setSelectedType('ALL');
+              setActiveJournalTag('');
               loadLogs();
             }}
             className="p-2.5 rounded-xl border border-white/5 bg-slate-950/60 hover:bg-white/5 text-slate-300 transition-colors shrink-0"
@@ -510,6 +521,17 @@ export const OrdersView = () => {
         </div>
 
       </div>
+
+      {/* Trade Journal Analytics */}
+      <TradeJournalAnalytics
+        journalMap={journalMap}
+        orders={orders}
+        activeTag={activeJournalTag}
+        onSelectTag={(tag) => {
+          setActiveJournalTag(tag);
+          if (tag) toast.info(`Filtered view for "${tag}" tag`);
+        }}
+      />
 
       {/* Unified Table Content */}
       <div className="glass-card overflow-hidden bg-slate-950/10 border border-white/10 rounded-2xl">
