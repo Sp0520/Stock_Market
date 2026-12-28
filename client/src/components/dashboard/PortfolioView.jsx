@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { 
   TrendingUp, TrendingDown, Wallet, Plus, ArrowUpRight, 
-  DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet 
+  DollarSign, PieChart, Layers, Repeat, Rocket, ShieldCheck, Download, FileSpreadsheet
 } from 'lucide-react';
 import {
   fetchUnifiedPortfolio,
@@ -859,7 +859,7 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                             </span>
                           </td>
                           <td className="p-3.5 text-center">
-                            {p.status !== 'REDEEMED' && (p.currentValue || p.totalInvested) > 0 ? (
+                            {p.status !== 'REDEEMED' && p.status !== 'CANCELLED' && (p.currentValue || p.totalInvested) > 0 ? (
                               <button
                                 type="button"
                                 onClick={() => handleRedeemSip(p)}
@@ -868,7 +868,9 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
                                 Redeem
                               </button>
                             ) : (
-                              <span className="text-[10px] text-slate-500">—</span>
+                              <span className="px-2 py-0.5 rounded bg-slate-800/80 border border-white/10 text-[10px] text-slate-400 font-bold">
+                                Closed
+                              </span>
                             )}
                           </td>
                         </tr>
@@ -1157,9 +1159,20 @@ export const PortfolioView = ({ onSelectStock, setActiveTab }) => {
             className="w-full max-w-md rounded-2xl bg-[#111622] border border-slate-700 p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <h3 className="text-sm font-bold text-white">Redeem Mutual Fund Units</h3>
-              <p className="text-xs text-slate-400 mt-0.5">{redeemTarget.fundName}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-white">Redeem Mutual Fund Units</h3>
+                <p className="text-xs text-slate-400 mt-0.5">{redeemTarget.fundName}</p>
+              </div>
+              <button
+                type="button"
+                disabled={redeemBusy}
+                onClick={() => setRedeemTarget(null)}
+                aria-label="Close redeem modal"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs font-mono bg-slate-950/70 p-3 rounded-xl border border-slate-800">

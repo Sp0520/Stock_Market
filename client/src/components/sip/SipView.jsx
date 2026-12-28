@@ -19,6 +19,7 @@ export const SipView = () => {
   const [mutualFunds, setMutualFunds] = useState([]);
   const [, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('PLANS'); // PLANS, CALCULATOR, HISTORY
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, OPEN, CLOSED
 
   // Create SIP Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -252,8 +253,41 @@ export const SipView = () => {
       </div>
 
       {/* TAB 1: ACTIVE SIP PLANS LIST */}
-      {activeTab === 'PLANS' && (
+      {activeTab === 'PLANS' && (() => {
+        const isClosedStatus = (s) => s === 'REDEEMED' || s === 'CANCELLED';
+        const openCount = sipPlans.filter((p) => !isClosedStatus(p.status)).length;
+        const closedCount = sipPlans.filter((p) => isClosedStatus(p.status)).length;
+        const visiblePlans = sipPlans.filter((p) => {
+          if (statusFilter === 'OPEN') return !isClosedStatus(p.status);
+          if (statusFilter === 'CLOSED') return isClosedStatus(p.status);
+          return true;
+        });
+
+        return (
         <div className="space-y-4">
+          {sipPlans.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { id: 'ALL', label: `All (${sipPlans.length})` },
+                { id: 'OPEN', label: `Active / Paused (${openCount})` },
+                { id: 'CLOSED', label: `Closed / Redeemed (${closedCount})` }
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-mono font-bold border transition-all ${
+                    statusFilter === opt.id
+                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                      : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {sipPlans.length === 0 ? (
             <div className="glass-card p-16 rounded-3xl border border-white/10 text-center space-y-4">
               <Repeat className="w-12 h-12 text-slate-600 mx-auto" />
@@ -268,8 +302,12 @@ export const SipView = () => {
                 Create First SIP Now 🚀
               </button>
             </div>
+          ) : visiblePlans.length === 0 ? (
+            <div className="glass-card p-10 rounded-2xl border border-white/10 text-center text-xs text-slate-400">
+              No SIP plans match the selected filter.
+            </div>
           ) : (
-            sipPlans.map((plan) => (
+            visiblePlans.map((plan) => (
               <div
                 key={plan.id}
                 className="glass-card rounded-2xl border border-white/10 p-5 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-purple-500/30 transition-all"
@@ -282,6 +320,7 @@ export const SipView = () => {
                     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                       plan.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
                       plan.status === 'PAUSED' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                      plan.status === 'REDEEMED' ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' :
                       'bg-rose-500/20 text-rose-300 border border-rose-500/30'
                     }`}>
                       {plan.status}
@@ -334,17 +373,19 @@ export const SipView = () => {
                     <History className="w-3.5 h-3.5" /> History
                   </button>
 
-                  <button
-                    onClick={() => {
-                      setModifyingPlan(plan);
-                      setModifyAmount(plan.installmentAmount);
-                      setModifyDay(plan.sipDay);
-                    }}
-                    className="p-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 hover:text-white text-xs font-bold transition-all"
-                    title="Modify SIP"
-                  >
-                    <Settings2 className="w-3.5 h-3.5" />
-                  </button>
+                  {plan.status !== 'REDEEMED' && plan.status !== 'CANCELLED' && (
+                    <button
+                      onClick={() => {
+                        setModifyingPlan(plan);
+                        setModifyAmount(plan.installmentAmount);
+                        setModifyDay(plan.sipDay);
+                      }}
+                      className="p-2.5 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 hover:text-white text-xs font-bold transition-all"
+                      title="Modify SIP"
+                    >
+                      <Settings2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                   {plan.status === 'ACTIVE' ? (
                     <button
@@ -391,7 +432,7 @@ export const SipView = () => {
                     </button>
                   )}
 
-                  {plan.status !== 'CANCELLED' && plan.status !== 'REDEEMED' && (
+                  {plan.status !== 'CANCELLED' && plan.status !== 'REDEEMED' ? (
                     <button
                       onClick={async () => {
                         const ok = await confirm({
@@ -409,6 +450,10 @@ export const SipView = () => {
                     >
                       <XCircle className="w-4 h-4" />
                     </button>
+                  ) : (
+                    <span className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-[11px] font-mono font-bold">
+                      Closed
+                    </span>
                   )}
                 </div>
 
@@ -416,7 +461,8 @@ export const SipView = () => {
             ))
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 2: INTERACTIVE SIP WEALTH CALCULATOR */}
       {activeTab === 'CALCULATOR' && (
