@@ -387,10 +387,10 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
 
           <div className="flex items-center gap-6 text-xs text-slate-400 pt-2 border-t border-slate-800/80">
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> PAN Verified Onboarding
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> ₹1,25,000 Virtual Margin
             </span>
             <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Real-Time Margin Ledger
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Paper Trading Only
             </span>
           </div>
         </div>
@@ -421,13 +421,16 @@ export const LoginView = ({ onLoginSuccess, onContinueAsGuest }) => {
             </div>
 
             <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 mb-2.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-semibold uppercase tracking-wide">
+                Paper Trading Sandbox · Not SEBI Registered
+              </div>
               <h2 className="text-lg font-bold text-white">
-                {isLoginView ? 'Login to FinNexa' : 'Open Trading Account'}
+                {isLoginView ? 'Login to FinNexa' : 'Open Practice Account'}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 {isLoginView
-                  ? 'Enter your registered email or mobile number and password.'
-                  : 'Complete KYC details to start with ₹1,25,000 virtual margin.'}
+                  ? 'Sign in to your educational paper-trading account. No real money is involved.'
+                  : 'Create a practice account to start with ₹1,25,000 virtual margin.'}
               </p>
             </div>
 
