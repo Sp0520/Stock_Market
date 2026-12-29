@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { FinanceHubNavbar } from './components/layout/FinanceHubNavbar.jsx';
 import { LiveTickerStrip } from './components/layout/LiveTickerStrip.jsx';
 import MobileBottomNav from './components/layout/MobileBottomNav.jsx';
+import { LegalFooter } from './components/layout/LegalFooter.jsx';
 import { BackgroundLayer } from './components/common/BackgroundLayer.jsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { ToastProvider, useToast } from './components/common/ToastProvider.jsx';
@@ -591,7 +592,7 @@ function AppShell() {
                     <h2 className="text-lg font-bold text-white">
                       {currentUser ? `${currentUser.firstname || currentUser.name} ${currentUser.lastname || ''}` : 'Guest Account'}
                     </h2>
-                    <p className="text-xs text-emerald-400 font-mono">SEBI KYC Status: VERIFIED</p>
+                    <p className="text-xs text-amber-400 font-mono">Account Mode: PAPER TRADING SANDBOX</p>
                   </div>
                 </div>
 
@@ -651,6 +652,8 @@ function AppShell() {
           </Suspense>
         </ErrorBoundary>
       </main>
+
+      <LegalFooter />
 
       <MobileBottomNav activeTab={activeTab} setActiveTab={navigateTo} />
 
