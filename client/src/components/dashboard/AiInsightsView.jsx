@@ -3,6 +3,7 @@ import { Sparkles, CheckCircle2, AlertTriangle, TrendingUp, Compass, Cpu } from 
 import { fetchAiInsights } from '../../services/api.js';
 import { StrategyBacktesterPanel } from './StrategyBacktesterPanel.jsx';
 import { AiTradeSuitePanel } from './AiTradeSuitePanel.jsx';
+import { PaperBotPanel } from './PaperBotPanel.jsx';
 
 export const AiInsightsView = () => {
   const [insights, setInsights] = useState(null);
@@ -178,6 +179,9 @@ export const AiInsightsView = () => {
 
       {/* AI Trade Assistant Suite (Risk Coach, Copilot, NL Strategy, News Digest) */}
       <AiTradeSuitePanel />
+
+      {/* Automated Paper-Trading Bot, Trailing SL & Strategy Leaderboard */}
+      <PaperBotPanel />
 
       {/* Historical Strategy Backtester */}
       <StrategyBacktesterPanel />

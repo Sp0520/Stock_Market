@@ -92,6 +92,7 @@ const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const { createBacktestRouter } = require('./routes/backtest');
 const { createAiTradeRouter } = require('./routes/aiTrade');
+const { createPaperBotRouter } = require('./routes/paperBot');
 const { createPortfolioImportRouter } = require('./routes/portfolioImport');
 const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
@@ -3726,6 +3727,10 @@ app.use('/api/ai', createAiTradeRouter({
   marketNews: INDIAN_MARKET_NEWS,
   calculateTradeCharges,
   generateAiInsights
+}));
+app.use('/api/ai/paper-bot', createPaperBotRouter({
+  stocksDatabase: STOCKS_DATABASE,
+  calculateTradeCharges
 }));
 app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));

@@ -1118,6 +1118,53 @@ export const fetchAiNewsDigest = async ({ symbol = 'NIFTY', forceRefresh = false
   return handleResponse(res);
 };
 
+export const fetchPaperBots = async () => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot`, { headers: getHeaders() });
+  return handleResponse(res);
+};
+
+export const startPaperBot = async (config) => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot/start`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(config)
+  });
+  return handleResponse(res);
+};
+
+export const stepPaperBot = async (botId, price = null) => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot/${encodeURIComponent(botId)}/step`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(price !== null ? { price } : {})
+  });
+  return handleResponse(res);
+};
+
+export const stopPaperBot = async (botId) => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot/${encodeURIComponent(botId)}/stop`, {
+    method: 'POST',
+    headers: getHeaders()
+  });
+  return handleResponse(res);
+};
+
+export const deletePaperBot = async (botId) => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot/${encodeURIComponent(botId)}`, {
+    method: 'DELETE',
+    headers: getHeaders()
+  });
+  return handleResponse(res);
+};
+
+export const fetchStrategyLeaderboard = async ({ symbol = 'RELIANCE', days = 180, capital = 100000 } = {}) => {
+  const res = await fetch(
+    `${API_BASE_URL}/ai/paper-bot/leaderboard?symbol=${encodeURIComponent(symbol)}&days=${days}&capital=${capital}`,
+    { headers: getHeaders() }
+  );
+  return handleResponse(res);
+};
+
 export const fetchTransactions = async () => {
   try {
     const res = await fetch(`${API_BASE_URL}/transactions`, {
