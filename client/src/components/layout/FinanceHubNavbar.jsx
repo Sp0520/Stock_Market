@@ -32,6 +32,7 @@ const PRIMARY_NAV_ITEMS = [
   { id: 'wallet', label: 'Wallet & Broker' },
   { id: 'portfolio', label: 'Portfolio' },
   { id: 'orders', label: 'Orders' },
+  { id: 'ai', label: 'AI Trade' },
 ];
 
 const BASE_MORE_NAV_ITEMS = [
