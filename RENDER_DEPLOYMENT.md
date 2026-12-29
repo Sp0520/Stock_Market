@@ -1,6 +1,8 @@
 # Deployment Guide for Render.com
 
-This repository is pre-configured for 1-click or automated deployment on **Render.com** (Free / Starter Tier).
+This repository is pre-configured for automated deployment on **Render.com** using **Node.js 22 + Express + React 18 (Vite)** with **MySQL** (`mysql2/promise`).
+
+> **Important:** The platform is ready to launch as a **paper-trading, educational, and portfolio-tracking app**. It uses unofficial Yahoo Finance feeds with simulated fallbacks and simulated order/ASBA workflows by default—it is **not** SEBI-registered or licensed for real-money public brokerage.
 
 ---
 
@@ -8,79 +10,89 @@ This repository is pre-configured for 1-click or automated deployment on **Rende
 
 ### Option 1: Automatic Blueprint Deployment (Recommended)
 
-1. **Push your code to GitHub** (already pushed to `https://github.com/Sp0520/Stock_Market.git`).
+1. Push your latest code to GitHub.
 2. Log into [Render.com Dashboard](https://dashboard.render.com/).
-3. Click **New +** -> **Blueprint**.
-4. Connect your GitHub Repository (`Sp0520/Stock_Market`).
-5. Render will automatically detect `render.yaml` and configure:
-   - **Name**: `indian-stock-market-app`
+3. Click **New +** → **Blueprint**.
+4. Connect your GitHub repository.
+5. Render will detect `render.yaml` and configure:
+   - **Name**: `indian-stock-market-platform`
+   - **Runtime**: `Node` (version `22`)
    - **Build Command**: `npm run build`
    - **Start Command**: `npm start`
-6. Click **Apply**. Render will automatically build the React frontend, package the Express server, and issue a live `.onrender.com` SSL URL!
+   - **Health Check Path**: `/api/health`
+   - **Auto-generated secrets**: `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_PASSWORD`
+   - **Strict mode**: `STRICT_ENV=true` (fails fast if required secrets are missing or weak)
+6. Click **Apply**.
 
 ---
 
 ### Option 2: Manual Web Service Setup
 
-If you prefer manual configuration:
-1. On Render Dashboard, click **New +** -> **Web Service**.
-2. Select repository: `Sp0520/Stock_Market`.
-3. Configure settings:
+1. On Render Dashboard, click **New +** → **Web Service**.
+2. Select your repository.
+3. Configure:
    - **Runtime**: `Node`
    - **Build Command**: `npm run build`
    - **Start Command**: `npm start`
-4. Click **Create Web Service**.
+   - **Health Check Path**: `/api/health`
+4. Add the required environment variables listed below, then click **Create Web Service**.
 
 ---
 
-## 🛠️ Build & Runtime Architecture
+## 💾 Connecting MySQL (Required for Persistence)
 
-- `npm run build` runs:
-  1. `npm install --prefix client`
-  2. `npm run build --prefix client` (compiles 3D React TypeScript app into `client/dist`)
-  3. `npm install` (root `package.json` is the single backend dependency manifest)
-- `npm start` launches `server/server.js`, which serves both:
-  - **REST API Endpoints**: `/api/stocks`, `/api/indices`, `/api/orders`, `/api/ai/insights`
-  - **Single-Page Application (SPA)**: Serves static 3D UI assets from `client/dist`
+The Node.js backend uses **MySQL** (`mysql2/promise`, configured in [`server/config/db.js`](file:///c:/xampp/htdocs/stock_market/server/config/db.js)). If no database is configured, it falls back to an **in-memory store** and all data resets on every restart or deploy.
 
----
-
-## 💾 Connecting the Database on Render
-
-### Option A: MongoDB for the React + Node.js Platform (Default)
-
-The Node.js server looks for a `MONGO_URI` environment variable. If not provided, it falls back to a temporary in-memory store. To connect a persistent database:
-
-1. **Create a Free MongoDB Cluster**:
-   - Go to [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) and sign up for a free shared cluster.
-   - Under **Database Access**, create a user with read/write privileges.
-   - Under **Network Access**, whitelist `0.0.0.0/0` (allow access from anywhere) so Render's dynamic IP addresses can connect.
-   - Click **Connect** -> **Connect your application** and copy the connection string:
-     `mongodb+srv://<username>:<password>@cluster0.xxxx.mongodb.net/stock_market?retryWrites=true&w=majority`
-2. **Add Environment Variable on Render**:
-   - Go to your Render Web Service dashboard.
-   - Click **Environment** in the sidebar.
-   - Click **Add Environment Variable**:
-     - **Key**: `MONGO_URI`
-     - **Value**: `mongodb+srv://yourUsername:yourPassword@cluster0...` (replace with your actual connection string).
-   - Click **Save Changes**. Render will automatically redeploy the service with the live database connected!
+1. Provision a managed MySQL instance (e.g., Aiven, PlanetScale, Railway, TiDB Cloud, or Clever Cloud).
+2. Import the base schema from `stock_market_application.sql`.
+3. Set these environment variables in Render:
+   - `DB_HOST`: Your MySQL hostname
+   - `DB_USER`: Database username
+   - `DB_PASS`: Database password
+   - `DB_NAME`: Database name (e.g. `stock_market_application`)
+   - `DB_PORT`: `3306` (or your provider's port)
+   - `DB_SSL`: `true` (recommended for cloud MySQL)
+   - `DB_SSL_REJECT_UNAUTHORIZED`: `true` (set `false` only if your provider uses a self-signed certificate)
+4. Run SQL migrations once from Render Shell (or a one-off job):
+   ```bash
+   npm run migrate
+   ```
 
 ---
 
-### Option B: MySQL for the PHP + XAMPP Platform
+## 🔐 Required & Recommended Environment Variables
 
-If you deploy the PHP platform on a PHP-compatible cloud environment or container:
+| Variable | Required | Notes |
+| :--- | :---: | :--- |
+| `NODE_ENV` | Yes | `production` |
+| `STRICT_ENV` | Recommended | `true` — refuses to start with weak/missing secrets |
+| `JWT_SECRET` | Yes | Auto-generated in `render.yaml` (`openssl rand -hex 32`) |
+| `ENCRYPTION_KEY` | Yes | Auto-generated in `render.yaml` (AES-256-GCM broker credentials) |
+| `ADMIN_PASSWORD` | Yes | Auto-generated in `render.yaml`; rotate to a strong custom password |
+| `CORS_ORIGIN` | Optional | Comma-separated allowlist for cross-origin frontends; leave blank for same-origin |
+| `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME`, `DB_PORT`, `DB_SSL` | Yes (for persistence) | Managed MySQL connection |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` or `RESEND_API_KEY` | Recommended | Enables real email OTP delivery (otherwise OTP is `SIMULATED`) |
+| `TWILIO_*` or `FAST2SMS_API_KEY` | Optional | Enables real SMS OTP delivery |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Optional | Verification fails closed in production when `RAZORPAY_KEY_SECRET` is blank |
 
-1. **Provision a MySQL Database**:
-   - Create a MySQL instance on a cloud provider like Aiven, Clever Cloud, or PlanetScale.
-   - Copy the Host, Username, Password, Database Name, and Port details.
-2. **Configure Environment Variables**:
-   - In your Render Environment settings, configure the following keys:
-     - `DB_HOST`: Your cloud database host url.
-     - `DB_USER`: Your database username.
-     - `DB_PASS`: Your database password.
-     - `DB_NAME`: Your database name.
-     - `DB_PORT`: `3306` (or database port).
-   - Alternatively, you can combine these into a single `DATABASE_URL` environment variable:
-     `mysql://username:password@host:port/database_name`
-   - [`conn.php`](file:///c:/xampp/htdocs/stock_market/conn.php) will automatically parse `DATABASE_URL` to establish the connection.
+---
+
+## Legacy PHP Platform Note
+
+The root directory still contains the original PHP/MySQL app (`index.php`, `login.php`, `conn.php`, etc.).
+- **`render.yaml`** deploys **only the Node.js + React** platform (recommended).
+- **`Dockerfile`** bundles PHP 8.2 + Apache + Node.js together with Apache proxying `/api` to Node.
+
+---
+
+## ✅ Pre-Launch Verification Checklist
+
+- [ ] `npm test` passes (backend & security tests)
+- [ ] `npm --prefix client run lint -- --max-warnings=0` passes
+- [ ] `npm --prefix client run build` succeeds
+- [ ] Managed MySQL provisioned, `stock_market_application.sql` imported, and `npm run migrate` executed
+- [ ] `STRICT_ENV=true`, `JWT_SECRET`, `ENCRYPTION_KEY`, and `ADMIN_PASSWORD` set
+- [ ] Email/SMS OTP provider configured and tested
+- [ ] `/api/health` returns `200 OK` with database connected
+- [ ] Clear **Paper Trading / Educational — Not SEBI Registered** disclaimer, Terms of Service, and Privacy Policy published
+- [ ] Automated DB backups and uptime monitoring enabled
