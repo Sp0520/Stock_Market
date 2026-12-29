@@ -91,6 +91,7 @@ const watchlistsRouter = require('./routes/watchlists');
 const logosRouter = require('./routes/logos');
 const createAnalyticsRouter = require('./routes/analytics');
 const { createBacktestRouter } = require('./routes/backtest');
+const { createAiTradeRouter } = require('./routes/aiTrade');
 const { createPortfolioImportRouter } = require('./routes/portfolioImport');
 const createAnnouncementsRouter = require('./routes/announcements');
 const createHealthRouter = require('./routes/health');
@@ -3719,6 +3720,13 @@ app.use('/api/alerts', orderRateLimiter, alertsRouter);
 app.use('/api/watchlists', orderRateLimiter, watchlistsRouter);
 app.use('/api', orderRateLimiter, createJournalRouter({ db, isAdminUserId }));
 app.use('/api', createBacktestRouter({ stocksDatabase: STOCKS_DATABASE }));
+app.use('/api/ai', createAiTradeRouter({
+  getUserSessionData,
+  stocksDatabase: STOCKS_DATABASE,
+  marketNews: INDIAN_MARKET_NEWS,
+  calculateTradeCharges,
+  generateAiInsights
+}));
 app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 

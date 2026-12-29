@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles, CheckCircle2, AlertTriangle, TrendingUp, Compass, Cpu } from 'lucide-react';
 import { fetchAiInsights } from '../../services/api.js';
 import { StrategyBacktesterPanel } from './StrategyBacktesterPanel.jsx';
+import { AiTradeSuitePanel } from './AiTradeSuitePanel.jsx';
 
 export const AiInsightsView = () => {
   const [insights, setInsights] = useState(null);
@@ -174,6 +175,9 @@ export const AiInsightsView = () => {
           })}
         </div>
       </div>
+
+      {/* AI Trade Assistant Suite (Risk Coach, Copilot, NL Strategy, News Digest) */}
+      <AiTradeSuitePanel />
 
       {/* Historical Strategy Backtester */}
       <StrategyBacktesterPanel />

@@ -1082,6 +1082,42 @@ export const fetchAiInsights = async () => {
   };
 };
 
+export const checkTradeRisk = async (order) => {
+  const res = await fetch(`${API_BASE_URL}/ai/trade-check`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify(order)
+  });
+  return handleResponse(res);
+};
+
+export const askAiCopilot = async ({ question, language = 'en' }) => {
+  const res = await fetch(`${API_BASE_URL}/ai/copilot`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ question, language })
+  });
+  return handleResponse(res);
+};
+
+export const runNaturalLanguageStrategy = async (prompt) => {
+  const res = await fetch(`${API_BASE_URL}/ai/strategy-parse`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ prompt })
+  });
+  return handleResponse(res);
+};
+
+export const fetchAiNewsDigest = async ({ symbol = 'NIFTY', forceRefresh = false } = {}) => {
+  const res = await fetch(`${API_BASE_URL}/ai/news-digest`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ symbol, forceRefresh })
+  });
+  return handleResponse(res);
+};
+
 export const fetchTransactions = async () => {
   try {
     const res = await fetch(`${API_BASE_URL}/transactions`, {
