@@ -18,10 +18,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && docker-php-ext-install mysqli pdo pdo_mysql \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Enable Apache modules and reverse proxy /api to Node server
+# Enable required Apache modules, hide version/status, hide PHP header, and reverse proxy /api to Node server
 RUN a2enmod rewrite headers proxy proxy_http \
+    && (a2dismod -f status || true) \
     && printf "ProxyPass /api http://127.0.0.1:5000/api retry=0 timeout=60\nProxyPassReverse /api http://127.0.0.1:5000/api\nProxyPreserveHost On\n" > /etc/apache2/conf-available/node-api-proxy.conf \
-    && a2enconf node-api-proxy
+    && printf "ServerTokens Prod\nServerSignature Off\nTraceEnable Off\n<Location /server-status>\n    Require all denied\n</Location>\n<Location /server-info>\n    Require all denied\n</Location>\n" > /etc/apache2/conf-available/security-hardening.conf \
+    && printf "expose_php = Off\n" > /usr/local/etc/php/conf.d/security.ini \
+    && a2enconf node-api-proxy security-hardening
 
 WORKDIR /var/www/html
 
