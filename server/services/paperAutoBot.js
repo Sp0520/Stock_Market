@@ -2,6 +2,8 @@
 // STRICTLY SANDBOX / VIRTUAL FUNDS ONLY — never executes real-money broker orders.
 
 const crypto = require('crypto');
+const db = require('../config/db');
+const logger = require('../utils/logger');
 const {
   VALID_STRATEGIES,
   generateDeterministicCandles,
@@ -13,6 +15,118 @@ const DISCLAIMER =
 
 const MAX_BOTS_PER_USER = 5;
 const USER_BOTS = new Map(); // userKey -> Map<botId, bot>
+const HYDRATED_USERS = new Set();
+
+async function persistPaperBotDb(userKey, bot, { pool = db } = {}) {
+  if (!pool || pool.isDisabled || !bot) return false;
+  try {
+    await pool.query(
+      `INSERT INTO paper_trading_bots
+        (id, user_key, symbol, strategy, status, capital_per_trade, stop_loss_pct, target_pct, trailing_stop_pct,
+         max_daily_loss, realized_pnl, daily_pnl, trades_count, winning_trades, step_index, last_price, position_json, logs_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         status = VALUES(status),
+         realized_pnl = VALUES(realized_pnl),
+         daily_pnl = VALUES(daily_pnl),
+         trades_count = VALUES(trades_count),
+         winning_trades = VALUES(winning_trades),
+         step_index = VALUES(step_index),
+         last_price = VALUES(last_price),
+         position_json = VALUES(position_json),
+         logs_json = VALUES(logs_json)`,
+      [
+        bot.id,
+        String(userKey || 'guest'),
+        bot.symbol,
+        bot.strategy,
+        bot.status,
+        bot.capitalPerTrade,
+        bot.stopLossPct,
+        bot.targetPct,
+        bot.trailingStopPct,
+        bot.maxDailyLoss,
+        bot.realizedPnl,
+        bot.dailyPnl,
+        bot.tradesCount,
+        bot.winningTrades,
+        bot.stepIndex,
+        bot.lastPrice,
+        bot.position ? JSON.stringify(bot.position) : null,
+        JSON.stringify(bot.logs || [])
+      ]
+    );
+    return true;
+  } catch (err) {
+    logger.debug('Paper bot DB persist skipped', { reason: err.message });
+    return false;
+  }
+}
+
+async function deletePaperBotDb(userKey, botId, { pool = db } = {}) {
+  if (!pool || pool.isDisabled) return false;
+  try {
+    await pool.query('DELETE FROM paper_trading_bots WHERE id = ? AND user_key = ?', [
+      botId,
+      String(userKey || 'guest')
+    ]);
+    return true;
+  } catch (err) {
+    logger.debug('Paper bot DB delete skipped', { reason: err.message });
+    return false;
+  }
+}
+
+async function hydratePaperBotsFromDb(userKey = 'guest', { pool = db } = {}) {
+  const key = String(userKey || 'guest');
+  if (!pool || pool.isDisabled || HYDRATED_USERS.has(key)) return listPaperBots(key);
+  try {
+    const [rows] = await pool.query(
+      'SELECT * FROM paper_trading_bots WHERE user_key = ? ORDER BY created_at DESC LIMIT ?',
+      [key, MAX_BOTS_PER_USER]
+    );
+    const map = getUserBotMap(key);
+    for (const r of rows || []) {
+      let position = null;
+      let logs = [];
+      try {
+        position = r.position_json
+          ? (typeof r.position_json === 'string' ? JSON.parse(r.position_json) : r.position_json)
+          : null;
+      } catch { position = null; }
+      try {
+        logs = r.logs_json
+          ? (typeof r.logs_json === 'string' ? JSON.parse(r.logs_json) : r.logs_json)
+          : [];
+      } catch { logs = []; }
+      map.set(r.id, {
+        id: r.id,
+        mode: 'SANDBOX_PAPER_ONLY',
+        symbol: r.symbol,
+        strategy: r.strategy,
+        status: r.status,
+        capitalPerTrade: Number(r.capital_per_trade),
+        stopLossPct: Number(r.stop_loss_pct),
+        targetPct: Number(r.target_pct),
+        trailingStopPct: Number(r.trailing_stop_pct),
+        maxDailyLoss: Number(r.max_daily_loss),
+        realizedPnl: Number(r.realized_pnl),
+        dailyPnl: Number(r.daily_pnl),
+        tradesCount: Number(r.trades_count),
+        winningTrades: Number(r.winning_trades),
+        stepIndex: Number(r.step_index),
+        lastPrice: Number(r.last_price),
+        position,
+        logs: Array.isArray(logs) ? logs : [],
+        createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString()
+      });
+    }
+    HYDRATED_USERS.add(key);
+  } catch (err) {
+    logger.debug('Paper bot DB hydration skipped', { reason: err.message });
+  }
+  return listPaperBots(key);
+}
 
 function normalizeSymbol(sym) {
   return String(sym || 'RELIANCE').toUpperCase().replace(/\.NS$|\.BO$/i, '').trim() || 'RELIANCE';
@@ -346,5 +460,8 @@ module.exports = {
   stopPaperBot,
   deletePaperBot,
   stepPaperBot,
-  buildStrategyLeaderboard
+  buildStrategyLeaderboard,
+  persistPaperBotDb,
+  deletePaperBotDb,
+  hydratePaperBotsFromDb
 };

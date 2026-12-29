@@ -4,7 +4,7 @@ const { evaluateTradeRisk } = require('../services/tradeCoach');
 const {
   generateCopilotReply,
   runNaturalLanguageStrategy,
-  buildNewsDigest
+  generateNewsDigestWithAi
 } = require('../services/aiTradeSuite');
 
 function createAiTradeRouter({
@@ -88,13 +88,13 @@ function createAiTradeRouter({
     }
   });
 
-  // 4. Cached AI News Sentiment Digest
-  router.post('/news-digest', (req, res) => {
+  // 4. Cached AI News Sentiment Digest (uses Gemini summary when GEMINI_API_KEY is set)
+  router.post('/news-digest', async (req, res) => {
     const symbol = String(req.body?.symbol || 'NIFTY');
     const suppliedNews = Array.isArray(req.body?.news) && req.body.news.length > 0
       ? req.body.news
       : marketNews;
-    const digest = buildNewsDigest({
+    const digest = await generateNewsDigestWithAi({
       symbol,
       newsItems: suppliedNews,
       forceRefresh: Boolean(req.body?.forceRefresh)

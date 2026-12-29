@@ -6,8 +6,12 @@ const {
   createPaperBot,
   stepPaperBot,
   deletePaperBot,
-  buildStrategyLeaderboard
+  buildStrategyLeaderboard,
+  persistPaperBotDb,
+  deletePaperBotDb,
+  hydratePaperBotsFromDb
 } = require('../services/paperAutoBot');
+const { generateNewsDigestWithAi } = require('../services/aiTradeSuite');
 
 const SAMPLE_STOCKS = [
   { symbol: 'RELIANCE', name: 'Reliance Industries', sector: 'Energy', price: 2500 },
@@ -90,4 +94,29 @@ test('buildStrategyLeaderboard ranks all 4 strategies with monthly returns', () 
   assert.equal(lb.strategies[0].rank, 1);
   assert.ok(lb.strategies[0].totalReturnPct >= lb.strategies[1].totalReturnPct);
   assert.ok(Array.isArray(lb.monthlyReturns) && lb.monthlyReturns.length > 0);
+});
+
+test('paper bot DB helpers skip cleanly when DB is disabled', async () => {
+  const saved = await persistPaperBotDb('guest', { id: 'bot_1' });
+  const deleted = await deletePaperBotDb('guest', 'bot_1');
+  const hydrated = await hydratePaperBotsFromDb('guest_offline_check');
+  assert.equal(saved, false);
+  assert.equal(deleted, false);
+  assert.ok(Array.isArray(hydrated));
+});
+
+test('generateNewsDigestWithAi falls back cleanly to rule-based mode without GEMINI_API_KEY', async () => {
+  const prev = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    const out = await generateNewsDigestWithAi({
+      symbol: 'TCS',
+      newsItems: [{ title: 'TCS wins strong growth deal', source: 'Wire' }],
+      forceRefresh: true
+    });
+    assert.equal(out.summaryMode, 'RULE_BASED');
+    assert.equal(out.overallSentiment, 'POSITIVE');
+  } finally {
+    if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
+  }
 });

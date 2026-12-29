@@ -273,11 +273,55 @@ function buildNewsDigest({ symbol = 'NIFTY', newsItems = [], forceRefresh = fals
   return data;
 }
 
+async function generateNewsDigestWithAi({
+  symbol = 'NIFTY',
+  newsItems = [],
+  forceRefresh = false,
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const digest = buildNewsDigest({ symbol, newsItems, forceRefresh });
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || digest.items.length === 0 || digest.cached || typeof fetchImpl !== 'function') {
+    return { ...digest, summaryMode: 'RULE_BASED' };
+  }
+  try {
+    const headlines = digest.items.map((i, idx) => `${idx + 1}. ${i.title} (${i.sentiment})`).join('\n');
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(8000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{
+              text: `Summarize the overall Indian stock market takeaway for ${digest.symbol} in 2 concise, neutral sentences based only on these headlines. Do not give buy/sell advice.\n\n${headlines}`
+            }]
+          }
+        ],
+        generationConfig: { temperature: 0.3, maxOutputTokens: 160 }
+      })
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) {
+        return { ...digest, summary: text, summaryMode: 'GEMINI_LIVE' };
+      }
+    }
+  } catch {
+    // Fall back cleanly to deterministic summary
+  }
+  return { ...digest, summaryMode: 'RULE_BASED' };
+}
+
 module.exports = {
   buildFallbackCopilotReply,
   generateCopilotReply,
   parseStrategyPrompt,
   runNaturalLanguageStrategy,
   buildNewsDigest,
+  generateNewsDigestWithAi,
   scoreHeadlineSentiment
 };

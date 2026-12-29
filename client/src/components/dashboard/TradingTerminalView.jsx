@@ -13,7 +13,8 @@ import {
   removeFromWatchlist,
   fetchBrokerStatus,
   placeLiveBrokerOrder,
-  fetchPortfolio
+  fetchPortfolio,
+  checkTradeRisk
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
 import { createTriggerOrderApi } from '../../services/phase2Api.js';
@@ -67,6 +68,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [ownedQty, setOwnedQty] = useState(0);
   const [tradeMarkers, setTradeMarkers] = useState([]);
   const [chargesInfo, setChargesInfo] = useState(null);
+  const [riskPreview, setRiskPreview] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
 
@@ -92,6 +94,35 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Live debounced Pre-Trade Risk Coach preview inside the Order Ticket
+  useEffect(() => {
+    const q = Math.floor(Number(quantity) || 0);
+    if (!selectedSymbol || q <= 0) {
+      setRiskPreview(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkTradeRisk({
+          symbol: selectedSymbol,
+          side: orderType,
+          qty: q,
+          price: orderCategory === 'MARKET' ? undefined : (Number(limitPrice) > 0 ? Number(limitPrice) : undefined)
+        });
+        if (!cancelled && res?.data?.valid) {
+          setRiskPreview(res.data);
+        }
+      } catch {
+        // Silent fail — never block order ticket
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [selectedSymbol, orderType, quantity, orderCategory, limitPrice]);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -1152,6 +1183,29 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                           <span className="text-slate-300">Total Est. Cash</span>
                           <span className="text-cyan-400">{formatINR(chargesInfo.estimatedTotalAmount)}</span>
                         </div>
+                      </div>
+                    )}
+
+                    {/* Compact Live Pre-Trade Risk Coach Badge */}
+                    {riskPreview && (
+                      <div
+                        className={`rounded-xl border px-3 py-2 text-[10px] space-y-1 ${
+                          riskPreview.riskLevel === 'HIGH'
+                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                            : riskPreview.riskLevel === 'MEDIUM'
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between font-bold">
+                          <span>AI Risk Coach: {riskPreview.riskLevel}</span>
+                          <span className="font-mono">{riskPreview.riskScore}/100 · {riskPreview.portfolioImpactPct}% wt</span>
+                        </div>
+                        {riskPreview.checks?.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM') && (
+                          <p className="opacity-90 leading-snug">
+                            {riskPreview.checks.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM').title}
+                          </p>
+                        )}
                       </div>
                     )}
 

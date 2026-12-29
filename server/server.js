@@ -3730,7 +3730,8 @@ app.use('/api/ai', createAiTradeRouter({
 }));
 app.use('/api/ai/paper-bot', createPaperBotRouter({
   stocksDatabase: STOCKS_DATABASE,
-  calculateTradeCharges
+  calculateTradeCharges,
+  fetchYahooPrice
 }));
 app.use('/api', createPortfolioImportRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
 app.use('/api', createAnalyticsRouter({ getUserSessionData, stocksDatabase: STOCKS_DATABASE }));
