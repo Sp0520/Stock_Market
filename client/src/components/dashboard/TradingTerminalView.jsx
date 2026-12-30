@@ -45,6 +45,8 @@ export const TradingTerminalView = ({
   const [quickTrigType, setQuickTrigType] = useState('STOP_LOSS');
   const [quickTrigPrice, setQuickTrigPrice] = useState('');
   const [quickTrigBusy, setQuickTrigBusy] = useState(false);
+  const [rrStopLoss, setRrStopLoss] = useState('');
+  const [rrTarget, setRrTarget] = useState('');
   const [stocks, setStocks] = useState([]);
   const [selectedSymbol, setSelectedSymbol] = useState(propSelectedSymbol || 'RELIANCE');
   const [stockDetails, setStockDetails] = useState(null);
@@ -1340,6 +1342,59 @@ export const TradingTerminalView = ({
                       >
                         {quickTrigBusy ? '...' : 'Set'}
                       </button>
+                    </div>
+
+                    {/* Optional Live Risk : Reward Estimator */}
+                    <div className="pt-2 border-t border-white/5 space-y-1.5">
+                      <span className="text-[10px] font-semibold text-slate-400 block font-mono">
+                        Risk : Reward Planner (Optional)
+                      </span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.05"
+                          value={rrStopLoss}
+                          onChange={(e) => setRrStopLoss(e.target.value)}
+                          placeholder="SL ₹"
+                          className="glass-input px-2 py-1.5 text-[10px] font-mono"
+                        />
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.05"
+                          value={rrTarget}
+                          onChange={(e) => setRrTarget(e.target.value)}
+                          placeholder="Target ₹"
+                          className="glass-input px-2 py-1.5 text-[10px] font-mono"
+                        />
+                      </div>
+                      {(() => {
+                        const entry = Number(liveLtp || stockDetails?.price || 0);
+                        const sl = Number(rrStopLoss);
+                        const tgt = Number(rrTarget);
+                        const q = Math.max(1, Number(quantity) || 1);
+                        if (!(entry > 0 && sl > 0 && tgt > 0)) return null;
+                        const riskPerShare = orderType === 'BUY' ? entry - sl : sl - entry;
+                        const rewardPerShare = orderType === 'BUY' ? tgt - entry : entry - tgt;
+                        if (riskPerShare <= 0 || rewardPerShare <= 0) {
+                          return (
+                            <p className="text-[10px] font-mono text-rose-400">
+                              {orderType === 'BUY'
+                                ? 'For BUY, SL must be below entry and Target above entry.'
+                                : 'For SELL, SL must be above entry and Target below entry.'}
+                            </p>
+                          );
+                        }
+                        const ratio = (rewardPerShare / riskPerShare).toFixed(2);
+                        return (
+                          <div className="flex items-center justify-between text-[10px] font-mono rounded-lg bg-slate-950/60 border border-white/5 px-2.5 py-1.5">
+                            <span className="text-rose-400">Risk: -{formatINR(riskPerShare * q)}</span>
+                            <span className="font-bold text-[#047857]">R:R 1:{ratio}</span>
+                            <span className="text-emerald-400">Gain: +{formatINR(rewardPerShare * q)}</span>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

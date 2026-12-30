@@ -22,7 +22,7 @@ export const MarketHeatmap3D = () => {
           <Layers className="w-4 h-4 text-emerald-400" />
           Sector Market Heatmap
         </h3>
-        <span className="text-[9px] text-slate-500 font-bold uppercase">NSE / BSE Real-Time Sectoral Depth</span>
+        <span className="text-[9px] text-slate-500 font-bold uppercase">NSE / BSE Simulated Sectoral Depth</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

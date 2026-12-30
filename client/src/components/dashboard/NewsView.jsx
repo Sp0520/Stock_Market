@@ -71,7 +71,7 @@ export const NewsView = () => {
               Indian Market <span className="text-cyan-400">News & Events</span>
             </h1>
             <p className="text-xs md:text-sm text-slate-300 max-w-2xl mt-1 leading-relaxed">
-              Real-time Indian business headlines, macroeconomic updates, company quarterly earnings, SEBI circulars, IPO announcements, and corporate actions.
+              Latest Indian business headlines, macroeconomic updates, company quarterly earnings, SEBI circulars, IPO announcements, and corporate actions.
             </p>
           </div>
 

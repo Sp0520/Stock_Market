@@ -704,7 +704,7 @@ export const TradeFlowView = ({ selectedSymbol: propSelectedSymbol, onOrderExecu
               <div className="space-y-1.5">
                 <span className="text-slate-400 block font-bold">LTP Refresh Polling Interval</span>
                 <select className="w-full glass-input text-white">
-                  <option>4 Seconds (Real-Time)</option>
+                  <option>4 Seconds (Simulated / Delayed)</option>
                   <option>10 Seconds (Conserves Data)</option>
                   <option>Manual Refresh Only</option>
                 </select>

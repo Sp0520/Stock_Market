@@ -18,7 +18,7 @@ import {
 
 test('formatINR formats Indian lakh/crore grouping and compact units accurately', () => {
   assert.equal(formatINR(123456.78), '₹1,23,456.78');
-  assert.equal(formatINR(-5000), '₹-5,000.00');
+  assert.equal(formatINR(-5000), '-₹5,000.00');
   assert.equal(formatINR(15000000, { compact: true }), '₹1.50 Cr');
   assert.equal(formatINR(250000, { compact: true }), '₹2.50 Lakh');
   assert.equal(formatIndianNumber(100000), '1,00,000.00');
