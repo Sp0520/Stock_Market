@@ -1,80 +1,43 @@
 # FinNexa Design System
 
-This document outlines the core tokens, components, and visual standards for the FinNexa Indian Stock Market platform.
+FinNexa uses a clean, modern, light-first investing interface with full dark-theme support.
 
 ---
 
 ## 1. Color Palette
 
-FinNexa uses a premium dark fintech color theme.
-
-| Color Name | Hex Code | Purpose | Tailwind Class | CSS Variable |
-| :--- | :--- | :--- | :--- | :--- |
-| **Navy Base** | `#05070D` | Base dark background | `bg-navy-950` | `--bg-primary` |
-| **Navy Card** | `#0B1220` | Secondary background for cards/modals | `bg-navy-900` | `--bg-secondary` |
-| **Gain Green** | `#00E38A` | Profit, upward ticker indicator | `text-gain` / `bg-gain` | `--success` |
-| **Loss Red** | `#FF3B5C` | Loss, downward ticker indicator | `text-loss` / `bg-loss` | `--danger` |
-| **Amber Neutral**| `#FFB020` | Warnings, pending indicators | `text-amberNeutral` | `--text-warn` |
-| **Glow Blue** | `#22D3EE` | Highlights, active underlines, links | `text-glow-blue` | `--glow-blue` |
-| **Glow Purple** | `#7C5CFC` | Technical indicators, SMA lines | `text-glow-purple` | `--accent` |
+| Token | Light Theme (Default) | Dark Theme | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Page Background** | `#F8FAFC` | `#0B0E14` | Primary canvas background |
+| **Card Surface** | `#FFFFFF` | `#111622` | Cards, tables, forms, modals |
+| **Border** | `#E5E7EB` | `rgba(148,163,184,0.16)` | Thin structural borders |
+| **Primary Text** | `#0F172A` | `#F1F5F9` | Headings, prices, main copy |
+| **Secondary Text** | `#475569` | `#94A3B8` | Labels, metadata, captions |
+| **Brand Accent** | `#047857` | `#10B981` | Primary buttons, active states, links |
+| **Gain Green** | `#047857` | `#10B981` | Positive returns & Buy actions |
+| **Loss Red** | `#DC2626` | `#EF4444` | Negative returns & Sell actions |
+| **Amber Notice** | `#B45309` | `#F59E0B` | Paper-trading / simulated data notices |
 
 ---
 
 ## 2. Typography
 
-We enforce dual fonts to separate numerical market data from textual context:
-
-1. **System Font (`Inter`)**: Used for all headings, body texts, inputs, and layout headers.
-   - Tailwind Class: `font-sans`
-   - Google Font: `https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800`
-2. **Numeric Font (`JetBrains Mono`)**: Used for all rupee values, percentages, volumes, quantities, dates, and order ids. This guarantees tab-spaced columns and tabular figures alignment.
-   - Tailwind Class: `font-mono`
-   - Google Font: `https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700`
+- **Primary Font (`Inter`)**: All UI headings, body copy, labels, buttons, and navigation.
+- **Numeric Alignment (`JetBrains Mono` / `tabular-nums`)**: Rupee values, percentages, quantities, and table figures align cleanly across columns.
 
 ---
 
-## 3. Glassmorphism Utilities
+## 3. Surfaces & Spacing
 
-Standardized pure CSS backdrop filters for floating premium components:
-
-### CSS Glass Card Class
-```css
-.glass-card {
-  background: rgba(11, 18, 32, 0.65);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.05);
-}
-```
+- Flat, rounded cards (`rounded-2xl` / `14px`) with thin `1px` borders and subtle shadow (`0 1px 2px rgba(15, 23, 42, 0.04)`).
+- Generous breathing room between sections (`space-y-6` / `gap-5`).
+- Light theme is the default (`data-theme="light"`); dark mode (`data-theme="dark"`) remains available via the header toggle.
 
 ---
 
-## 4. 3D Tilt Animations
+## 4. Accessibility & Honesty
 
-All interactive cards (stock selection tiles, holdings summary, trade tickets, IPOS, mutual funds, auth dialogues) implement the JavaScript-driven 3D tilt effect:
-
-- **Perspective Base**: Containers use `.perspective-container` (`perspective: 1000px`).
-- **Preserve 3D**: Rotating elements use `.glass-card-3d` (`transform-style: preserve-3d`).
-- **Glow Glare**: Mouse movements trigger a glowing cyan gradient that tracks cursor coordinates.
-
----
-
-## 5. Reduced Motion Accessibility
-
-To accommodate users with motion sensitivities, the CSS and JS check the system preferences and disable all transforms:
-
-- **CSS Rule**:
-  ```css
-  @media (prefers-reduced-motion: reduce) {
-    * {
-      animation: none !important;
-      transition: none !important;
-      transform: none !important;
-    }
-  }
-  ```
-- **JS Hook**:
-  ```javascript
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  ```
+- Respects `prefers-reduced-motion`.
+- Keyboard focus rings use `#047857`.
+- Always clearly labels simulated or delayed prices and paper-trading sandbox status.
+- Never requires real PAN, Aadhaar, or bank details.

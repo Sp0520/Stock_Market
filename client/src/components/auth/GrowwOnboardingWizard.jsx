@@ -161,7 +161,7 @@ export const GrowwOnboardingWizard = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-slate-300 font-medium block">Mobile Number (Linked to Aadhaar)</label>
+            <label className="text-slate-700 font-medium block">Mobile Number (Sample / Practice OK)</label>
             <div className="relative">
               <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
               <input
@@ -216,7 +216,7 @@ export const GrowwOnboardingWizard = ({
         <div className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="text-slate-300 font-medium block">PAN Card Number</label>
+              <label className="text-slate-700 font-medium block">Sample PAN Format (do not use real PAN)</label>
               <div className="relative">
                 <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
                 <input
@@ -275,7 +275,7 @@ export const GrowwOnboardingWizard = ({
                 name="address"
                 required
                 rows={2}
-                placeholder="Flat / Street / Area as per Aadhaar"
+                placeholder="Sample street or city address"
                 value={signupData.address}
                 onChange={onFieldChange}
                 className={`${inputClass} pl-8`}

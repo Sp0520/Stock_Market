@@ -7,6 +7,13 @@ export default {
   theme: {
     extend: {
       colors: {
+        brand: {
+          DEFAULT: '#047857',
+          hover: '#065f46',
+          light: '#059669',
+          soft: '#ecfdf5',
+          border: '#a7f3d0',
+        },
         navy: {
           950: '#05070D',
           900: '#0B1220',
@@ -14,16 +21,18 @@ export default {
           700: '#1F2E4D',
         },
         gain: {
-          DEFAULT: '#00E38A',
-          bg: 'rgba(0, 227, 138, 0.1)',
+          DEFAULT: '#047857',
+          dark: '#10b981',
+          bg: 'rgba(4, 120, 87, 0.08)',
         },
         loss: {
-          DEFAULT: '#FF3B5C',
-          bg: 'rgba(255, 59, 92, 0.1)',
+          DEFAULT: '#dc2626',
+          dark: '#ef4444',
+          bg: 'rgba(220, 38, 38, 0.08)',
         },
-        amberNeutral: '#FFB020',
+        amberNeutral: '#b45309',
         glow: {
-          blue: '#22D3EE',
+          blue: '#047857',
           purple: '#7C5CFC',
         }
       },
