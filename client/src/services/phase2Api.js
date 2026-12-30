@@ -68,6 +68,60 @@ export const createTriggerOrderApi = async (payload) => {
   return handleJson(res);
 };
 
+export const createBracketOrderApi = async ({ symbol, side = 'SELL', qty = 1, targetPrice, stopLossPrice, autoExecute = true }) => {
+  const token = localStorage.getItem('authToken');
+  const cleanSymbol = String(symbol || '').toUpperCase().replace(/\.NS$|\.BO$/i, '').trim();
+  const cleanQty = Math.max(1, Math.floor(Number(qty) || 1));
+  const tgt = Number(targetPrice);
+  const sl = Number(stopLossPrice);
+  if (!token) {
+    const ocoGroupId = `OCO_SBX_${Date.now().toString(36).toUpperCase()}`;
+    const targetLeg = {
+      id: `TRG_TGT_${Date.now().toString(36).toUpperCase()}`,
+      ocoGroupId,
+      symbol: cleanSymbol,
+      side,
+      triggerType: 'TARGET',
+      condition: side === 'SELL' ? 'GTE' : 'LTE',
+      triggerPrice: tgt,
+      qty: cleanQty,
+      status: 'ACTIVE',
+      createdAt: new Date().toISOString()
+    };
+    const slLeg = {
+      id: `TRG_SL_${(Date.now() + 1).toString(36).toUpperCase()}`,
+      ocoGroupId,
+      symbol: cleanSymbol,
+      side,
+      triggerType: 'STOP_LOSS',
+      condition: side === 'SELL' ? 'LTE' : 'GTE',
+      triggerPrice: sl,
+      qty: cleanQty,
+      status: 'ACTIVE',
+      createdAt: new Date().toISOString()
+    };
+    writeGuestTriggers([targetLeg, slLeg, ...readGuestTriggers()]);
+    return {
+      success: true,
+      message: `Sandbox OCO Bracket created for ${cleanQty} ${cleanSymbol} (SL ₹${sl}, Target ₹${tgt}).`,
+      data: [targetLeg, slLeg]
+    };
+  }
+  const res = await fetch(`${getApiBaseUrl()}/orders/triggers/bracket`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({
+      symbol: cleanSymbol,
+      side,
+      qty: cleanQty,
+      targetPrice: tgt,
+      stopLossPrice: sl,
+      autoExecute
+    })
+  });
+  return handleJson(res);
+};
+
 export const cancelTriggerOrderApi = async (orderId) => {
   const token = localStorage.getItem('authToken');
   if (!token) {

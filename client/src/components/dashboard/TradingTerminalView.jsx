@@ -17,7 +17,7 @@ import {
   checkTradeRisk
 } from '../../services/api.js';
 import { formatINR } from '../../utils/formatters.js';
-import { createTriggerOrderApi } from '../../services/phase2Api.js';
+import { createTriggerOrderApi, createBracketOrderApi } from '../../services/phase2Api.js';
 import { StockAvatar } from '../common/StockAvatar.jsx';
 import { useToast } from '../common/ToastProvider.jsx';
 import { useConfirm } from '../common/ConfirmModal.jsx';
@@ -1388,10 +1388,38 @@ export const TradingTerminalView = ({
                         }
                         const ratio = (rewardPerShare / riskPerShare).toFixed(2);
                         return (
-                          <div className="flex items-center justify-between text-[10px] font-mono rounded-lg bg-slate-950/60 border border-white/5 px-2.5 py-1.5">
-                            <span className="text-rose-400">Risk: -{formatINR(riskPerShare * q)}</span>
-                            <span className="font-bold text-[#047857]">R:R 1:{ratio}</span>
-                            <span className="text-emerald-400">Gain: +{formatINR(rewardPerShare * q)}</span>
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-mono rounded-lg bg-slate-950/60 border border-white/5 px-2.5 py-1.5">
+                              <span className="text-rose-400">Risk: -{formatINR(riskPerShare * q)}</span>
+                              <span className="font-bold text-[#047857]">R:R 1:{ratio}</span>
+                              <span className="text-emerald-400">Gain: +{formatINR(rewardPerShare * q)}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={quickTrigBusy}
+                              onClick={async () => {
+                                try {
+                                  setQuickTrigBusy(true);
+                                  const res = await createBracketOrderApi({
+                                    symbol: selectedSymbol,
+                                    side: orderType === 'BUY' ? 'SELL' : 'BUY',
+                                    qty: q,
+                                    targetPrice: tgt,
+                                    stopLossPrice: sl
+                                  });
+                                  toast.success(res.message || 'OCO Bracket order placed.');
+                                  setRrStopLoss('');
+                                  setRrTarget('');
+                                } catch (err) {
+                                  toast.error(err.message || 'Failed placing OCO Bracket.');
+                                } finally {
+                                  setQuickTrigBusy(false);
+                                }
+                              }}
+                              className="w-full py-1.5 rounded-lg bg-[#047857] hover:bg-[#065f46] text-white text-white-keep text-[10px] font-bold transition-colors disabled:opacity-60"
+                            >
+                              {quickTrigBusy ? 'Placing...' : `Place OCO Bracket (SL + Target)`}
+                            </button>
                           </div>
                         );
                       })()}

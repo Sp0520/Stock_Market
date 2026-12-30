@@ -456,6 +456,58 @@ export function PaperBotPanel() {
 
         {leaderboard && (
           <>
+            {/* Visual Strategy Return Comparison Bars */}
+            {(leaderboard.strategies || []).length > 0 && (() => {
+              const rows = leaderboard.strategies;
+              const maxAbs = Math.max(
+                1,
+                ...rows.map((r) => Math.abs(Number(r.totalReturnPct || 0))),
+                Math.abs(Number(rows[0]?.buyAndHoldReturnPct || 0))
+              );
+              return (
+                <div className="space-y-2 pb-3 border-b border-white/5">
+                  <span className="text-[10px] uppercase font-semibold text-slate-400 block">
+                    Strategy Return Comparison vs Buy &amp; Hold ({leaderboard.symbol})
+                  </span>
+                  <div className="space-y-1.5">
+                    {rows.map((row) => {
+                      const val = Number(row.totalReturnPct || 0);
+                      const widthPct = Math.max(4, Math.min(100, (Math.abs(val) / maxAbs) * 100));
+                      return (
+                        <div key={`bar_${row.strategy}`} className="flex items-center gap-3 text-[11px] font-mono">
+                          <span className="w-36 truncate font-sans text-slate-300">{row.strategy}</span>
+                          <div className="flex-1 h-2.5 rounded-full bg-slate-900/80 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${val >= 0 ? 'bg-[#047857]' : 'bg-red-600'}`}
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                          <span className={`w-16 text-right font-bold ${val >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {val >= 0 ? '+' : ''}{val}%
+                          </span>
+                        </div>
+                      );
+                    })}
+                    <div className="flex items-center gap-3 text-[11px] font-mono pt-1">
+                      <span className="w-36 truncate font-sans text-slate-400 italic">Buy &amp; Hold Benchmark</span>
+                      <div className="flex-1 h-2.5 rounded-full bg-slate-900/80 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-slate-500 transition-all duration-300"
+                          style={{
+                            width: `${Math.max(4, Math.min(100, (Math.abs(Number(rows[0]?.buyAndHoldReturnPct || 0)) / maxAbs) * 100))}%`
+                          }}
+                        />
+                      </div>
+                      <span className="w-16 text-right text-slate-300 font-semibold">
+                        {Number(rows[0]?.buyAndHoldReturnPct || 0) >= 0 ? '+' : ''}
+                        {rows[0]?.buyAndHoldReturnPct}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="text-[10px] uppercase text-slate-400 border-b border-white/10">
