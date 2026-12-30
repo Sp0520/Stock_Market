@@ -333,7 +333,7 @@ export const WatchlistView = ({ onSelectStock }) => {
                 {/* Price and Action Grid */}
                 <div className="flex justify-between items-end mt-6">
                   <div>
-                    <span className="text-[9px] text-slate-400 uppercase tracking-wider block font-semibold">Live Price</span>
+                    <span className="text-[9px] text-slate-400 uppercase tracking-wider block font-semibold">Sim / Delayed</span>
                     <div className="text-xl font-black font-mono text-white tracking-tight mt-0.5">
                       {formatINR(stock.price)}
                     </div>
@@ -347,7 +347,7 @@ export const WatchlistView = ({ onSelectStock }) => {
                     <Sparkline positive={isUp} seed={stock.symbol?.length || 2} width={68} height={24} />
                     <button
                       onClick={() => onSelectStock(stock.symbol)}
-                      className="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-500 text-white font-extrabold rounded-xl text-xs hover:scale-102 hover:shadow-lg hover:shadow-cyan-500/20 transition-all uppercase tracking-wider"
+                      className="px-4 py-2 bg-[#047857] hover:bg-[#065f46] text-white text-white-keep font-bold rounded-xl text-xs transition-colors uppercase tracking-wider"
                     >
                       Trade
                     </button>
@@ -364,9 +364,9 @@ export const WatchlistView = ({ onSelectStock }) => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-amber-400" />
-            <h2 className="text-sm font-bold text-white">Live Price Alerts ({alerts.length})</h2>
+            <h2 className="text-sm font-bold text-white">Price Alerts ({alerts.length})</h2>
           </div>
-          <span className="text-[10px] font-mono text-slate-400">Auto-checked against SSE ticks</span>
+          <span className="text-[10px] font-mono text-slate-400">Checked on simulated quotes</span>
         </div>
 
         <form onSubmit={handleCreateAlert} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">

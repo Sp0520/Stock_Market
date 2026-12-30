@@ -180,41 +180,41 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
         </div>
 
         {/* 4-Column Margin & Valuation Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-3.5 rounded-lg bg-[#0b0e14] border border-slate-800/90">
-            <span className="text-[11px] text-slate-400 block">{t('availableCash')}</span>
-            <span className="text-lg sm:text-xl font-bold font-mono text-white mt-1 block">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-[#0b0e14] border border-slate-800/90 min-w-0">
+            <span className="text-[11px] text-slate-400 block truncate">{t('availableCash')}</span>
+            <span className="text-base sm:text-xl font-bold font-mono text-white mt-1 block truncate">
               {formatINR(availableMargin)}
             </span>
           </div>
 
-          <div className="p-3.5 rounded-lg bg-[#0b0e14] border border-slate-800/90">
-            <span className="text-[11px] text-slate-400 block">Invested Capital</span>
-            <span className="text-lg sm:text-xl font-bold font-mono text-white mt-1 block">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-[#0b0e14] border border-slate-800/90 min-w-0">
+            <span className="text-[11px] text-slate-400 block truncate">Invested Capital</span>
+            <span className="text-base sm:text-xl font-bold font-mono text-white mt-1 block truncate">
               {formatINR(totalInvested)}
             </span>
           </div>
 
-          <div className="p-3.5 rounded-lg bg-[#0b0e14] border border-slate-800/90">
-            <span className="text-[11px] text-slate-400 block">Holdings Value</span>
-            <span className="text-lg sm:text-xl font-bold font-mono text-white mt-1 block">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-[#0b0e14] border border-slate-800/90 min-w-0">
+            <span className="text-[11px] text-slate-400 block truncate">Holdings Value</span>
+            <span className="text-base sm:text-xl font-bold font-mono text-white mt-1 block truncate">
               {formatINR(currentAssetsValue)}
             </span>
           </div>
 
-          <div className="p-3.5 rounded-lg bg-[#0b0e14] border border-slate-800/90">
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span>Net Worth / P&amp;L</span>
-              <span className={`font-mono font-semibold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+          <div className="p-3 sm:p-3.5 rounded-xl bg-[#0b0e14] border border-slate-800/90 min-w-0">
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-400">
+              <span className="truncate">Net Worth / P&amp;L</span>
+              <span className={`font-mono font-semibold shrink-0 ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {isProfit ? '+' : ''}
                 {Number(overallProfitPercent || 0).toFixed(2)}%
               </span>
             </div>
-            <div className="flex items-baseline justify-between gap-2 mt-1">
-              <span className="text-lg sm:text-xl font-bold font-mono text-white">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mt-1">
+              <span className="text-base sm:text-xl font-bold font-mono text-white">
                 {formatINR(totalNetWorth)}
               </span>
-              <span className={`text-xs font-mono font-semibold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <span className={`text-[11px] sm:text-xs font-mono font-semibold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {isProfit ? '+' : ''}
                 {formatINR(overallProfit)}
               </span>
