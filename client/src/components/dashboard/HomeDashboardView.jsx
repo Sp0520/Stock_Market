@@ -141,24 +141,17 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
-      {/* 1. ACCOUNT & MARGIN SUMMARY HEADER */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#121928] via-[#101622] to-[#0e1726] border border-slate-700/70 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl shadow-black/25">
-        <div className="pointer-events-none absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-blue-400/60 to-transparent" />
-        <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-blue-500/10 blur-3xl" />
+      {/* 1. ACCOUNT & HOLDINGS SUMMARY HEADER */}
+      <div className="bg-[#111622] border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
           <div>
-            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 mb-1">
-              <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                <span className={`w-1.5 h-1.5 rounded-full ${streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                {streamConnected ? 'NSE & BSE LIVE STREAM' : 'NSE & BSE CONNECTED'}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 mb-1.5">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-400 font-semibold font-sans">
+                <span className={`w-1.5 h-1.5 rounded-full ${streamConnected ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                Paper Sandbox &middot; Simulated / Delayed Prices
               </span>
-              <span>&bull;</span>
-              <span>INR (₹)</span>
               {sips.length > 0 && (
-                <>
-                  <span>&bull;</span>
-                  <span>{sips.length} Active SIP{sips.length > 1 ? 's' : ''}</span>
-                </>
+                <span>{sips.length} Active SIP{sips.length > 1 ? 's' : ''}</span>
               )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
@@ -170,18 +163,18 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <button
               type="button"
               onClick={() => setActiveTab('wallet')}
-              className="px-3.5 py-2 rounded-lg border border-slate-700 bg-[#0b0e14] hover:bg-slate-800/70 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl border border-slate-700 bg-[#0b0e14] hover:bg-slate-800/70 text-xs font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
             >
-              <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-              Add Margin
+              <Wallet className="w-3.5 h-3.5 text-[#047857]" />
+              Add Virtual Cash
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('stocks')}
-              className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-[#047857] hover:bg-[#065f46] text-xs font-semibold text-white text-white-keep transition-colors flex items-center gap-1.5"
             >
               <Activity className="w-3.5 h-3.5" />
-              Open Terminal
+              Open Stocks
             </button>
           </div>
         </div>
@@ -242,7 +235,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-semibold text-slate-100 group-hover:text-blue-400 transition-colors truncate">
+                  <span className="text-xs font-semibold text-slate-100 group-hover:text-[#047857] transition-colors truncate">
                     {idx.name || idx.symbol}
                   </span>
                   <span className="text-[9px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-[#0b0e14] border border-slate-800 shrink-0">
@@ -290,7 +283,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             className="text-left bg-[#111622] hover:bg-[#161d2d] border border-slate-800 hover:border-slate-700 rounded-xl p-3.5 transition-colors group"
           >
             <div className="flex items-center justify-between mb-2">
-              <div className="w-7 h-7 rounded-lg bg-[#0b0e14] border border-slate-800 flex items-center justify-center text-blue-400">
+              <div className="w-7 h-7 rounded-lg bg-[#0b0e14] border border-slate-800 flex items-center justify-center text-[#047857]">
                 <item.icon className="w-3.5 h-3.5" />
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-300 transition-colors" />
@@ -313,7 +306,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <button
               type="button"
               onClick={() => setActiveTab('markets')}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
+              className="text-xs font-semibold text-[#047857] hover:underline transition-colors"
             >
               View All &rarr;
             </button>
@@ -354,7 +347,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <button
               type="button"
               onClick={() => setActiveTab('markets')}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
+              className="text-xs font-semibold text-[#047857] hover:underline transition-colors"
             >
               Market Depth &rarr;
             </button>
@@ -397,7 +390,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <button
               type="button"
               onClick={() => setActiveTab('ipo')}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
+              className="text-xs font-semibold text-[#047857] hover:underline transition-colors"
             >
               All IPOs ({ipos.length}) &rarr;
             </button>
@@ -451,7 +444,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <button
               type="button"
               onClick={() => setActiveTab('mutual-funds')}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
+              className="text-xs font-semibold text-[#047857] hover:underline transition-colors"
             >
               Explore ({mutualFunds.length}) &rarr;
             </button>
@@ -490,13 +483,13 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
       <div className="bg-[#111622] border border-slate-800 rounded-xl overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Newspaper className="w-4 h-4 text-blue-400" />
+            <Newspaper className="w-4 h-4 text-[#047857]" />
             <h3 className="text-sm font-semibold text-white">Market Headlines</h3>
           </div>
           <button
             type="button"
             onClick={() => setActiveTab('news')}
-            className="text-xs font-medium text-blue-400 hover:text-blue-300 transition-colors"
+            className="text-xs font-semibold text-[#047857] hover:underline transition-colors"
           >
             All News &rarr;
           </button>
@@ -507,7 +500,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
             <div key={item.id || idx} className="p-4 flex flex-col justify-between gap-3 hover:bg-[#161d2d] transition-colors">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                  <span className="text-blue-400 font-medium">{item.source || 'Financial Express'}</span>
+                  <span className="text-[#047857] font-semibold">{item.source || 'Financial Express'}</span>
                   <span>{item.time || 'Today'}</span>
                 </div>
                 <h4 className="text-xs font-semibold text-slate-100 leading-snug line-clamp-2">

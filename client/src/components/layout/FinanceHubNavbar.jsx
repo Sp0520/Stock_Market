@@ -262,11 +262,11 @@ export const FinanceHubNavbar = ({
           onClick={() => handleNavClick('dashboard')}
           className="flex items-center gap-2 cursor-pointer group flex-shrink-0"
         >
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-cyan-500 flex items-center justify-center text-white font-extrabold text-xs shadow-lg shadow-blue-600/30 ring-1 ring-white/15 group-hover:scale-105 transition-transform">
+          <div className="w-8 h-8 rounded-xl bg-[#047857] flex items-center justify-center text-white text-white-keep font-extrabold text-xs shadow-sm group-hover:scale-105 transition-transform">
             FN
           </div>
           <span className="brand-font text-base sm:text-lg font-extrabold text-white tracking-tight">
-            Fin<span className="bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">Nexa</span>
+            Fin<span className="text-[#047857]">Nexa</span>
           </span>
         </div>
 
@@ -281,7 +281,7 @@ export const FinanceHubNavbar = ({
               value={searchQuery}
               onChange={handleSearchChange}
               onFocus={() => searchQuery.trim() && setShowDropdown(true)}
-              className="w-full bg-[#0b0e14] border border-slate-800 rounded-lg pl-8 pr-14 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+              className="w-full bg-[#0b0e14] border border-slate-800 rounded-lg pl-8 pr-14 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#047857]"
             />
             <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700 text-[9px] font-mono text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
               Ctrl K
@@ -307,7 +307,7 @@ export const FinanceHubNavbar = ({
             >
               {t(`nav_${item.id}`) !== `nav_${item.id}` ? t(`nav_${item.id}`) : item.label}
               {activeTab === item.id && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500 rounded-full" />
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#047857] rounded-full" />
               )}
             </button>
           ))}
@@ -363,7 +363,7 @@ export const FinanceHubNavbar = ({
                 streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
               }`}
             />
-            {streamConnected ? 'LIVE' : 'OFFLINE'}
+            {streamConnected ? 'SIM' : 'DELAYED'}
           </span>
 
           {/* Quick Search trigger on tiny phones */}

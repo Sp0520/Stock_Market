@@ -385,7 +385,10 @@ html[data-theme="light"] body {
 
 html[data-theme="light"] .min-h-screen.bg-\[\#0b0e14\],
 html[data-theme="light"] .bg-\[\#0b0e14\],
-html[data-theme="light"] .bg-\[\#0d111a\] {
+html[data-theme="light"] .bg-\[\#0d111a\],
+html[data-theme="light"] .bg-\[\#090d14\],
+html[data-theme="light"] .bg-\[\#090d14\]\/90,
+html[data-theme="light"] .bg-\[\#05070D\]\/95 {
   background-color: #f8fafc !important;
   color: #0f172a !important;
 }
