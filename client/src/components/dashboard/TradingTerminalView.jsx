@@ -707,14 +707,14 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
             {/* Chart + Fundamentals Panel */}
             <div className={`xl:col-span-2 space-y-6 ${mobileTab === 'CHART' ? 'block' : 'hidden xl:block'}`}>
               
-              {/* Real-time Price Card & Title */}
+              {/* Price Card & Title (Simulated / Delayed) */}
               <div className="glass-card p-5 flex flex-wrap items-center justify-between gap-4 bg-slate-950/20">
                 <div className="flex items-center gap-3">
                   <StockAvatar symbol={stockDetails.displaySymbol || selectedSymbol} size="lg" />
                   <div>
                     <h2 className="text-base font-extrabold text-white leading-none">{stockDetails.name}</h2>
                     <span className="text-[9.5px] text-slate-400 font-mono font-bold uppercase tracking-wider block mt-1.5">
-                      {stockDetails.exchange}: {stockDetails.displaySymbol || selectedSymbol.replace(/\.BO$/, '')} • {stockDetails.isIndex ? (selectedSymbol === 'USD/INR' ? 'Currency' : 'Index') : 'Equity'}
+                      {stockDetails.exchange}: {stockDetails.displaySymbol || selectedSymbol.replace(/\.BO$/, '')} • {stockDetails.isIndex ? (selectedSymbol === 'USD/INR' ? 'Currency' : 'Index') : 'Equity'} • Simulated / Delayed
                     </span>
                   </div>
                 </div>
@@ -754,7 +754,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         setOrderType('BUY');
                         setMobileTab('TICKET');
                       }}
-                      className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs uppercase tracking-wider shadow-md shadow-emerald-600/20"
+                      className="py-2.5 rounded-xl bg-[#047857] hover:bg-[#065f46] text-white text-white-keep font-extrabold text-xs uppercase tracking-wider shadow-sm"
                     >
                       Quick Buy
                     </button>
@@ -1058,7 +1058,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         type="button"
                         onClick={() => setOrderType('BUY')}
                         className={`flex-1 py-2 rounded-lg font-extrabold transition-all text-center uppercase tracking-wider text-[10px] ${
-                          orderType === 'BUY' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'text-slate-400'
+                          orderType === 'BUY' ? 'bg-emerald-600 text-white text-white-keep shadow-sm' : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
                         Buy
@@ -1067,7 +1067,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                         type="button"
                         onClick={() => setOrderType('SELL')}
                         className={`flex-1 py-2 rounded-lg font-extrabold transition-all text-center uppercase tracking-wider text-[10px] ${
-                          orderType === 'SELL' ? 'bg-blue-600/30 text-cyan-300 border border-blue-500/40' : 'text-slate-400'
+                          orderType === 'SELL' ? 'bg-red-600 text-white text-white-keep shadow-sm' : 'text-slate-400 hover:text-slate-200'
                         }`}
                       >
                         Sell
@@ -1225,10 +1225,10 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     <button
                       type="submit"
                       disabled={orderLoading}
-                      className={`w-full py-3.5 rounded-xl font-extrabold uppercase tracking-wider text-xs shadow-md transition-all ${
+                      className={`w-full py-3.5 rounded-xl font-extrabold uppercase tracking-wider text-xs shadow-sm transition-all ${
                         orderType === 'BUY'
-                          ? 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-600/20 text-white'
-                          : 'bg-blue-600 hover:bg-blue-500 shadow-blue-600/20 text-white'
+                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white text-white-keep'
+                          : 'bg-red-600 hover:bg-red-700 text-white text-white-keep'
                       }`}
                     >
                       {orderLoading ? (

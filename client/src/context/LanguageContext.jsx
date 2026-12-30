@@ -7,7 +7,7 @@ export const TRANSLATIONS = {
     quickJump: 'Quick Jump / Search',
     light: 'LIGHT',
     dark: 'DARK',
-    liveSse: 'LIVE SSE',
+    liveSse: 'SIM / DELAYED',
     fallback: 'FALLBACK',
     chartTerminal: 'Chart Terminal',
     quickOrderPad: 'Quick Order Pad',
