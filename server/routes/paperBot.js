@@ -5,6 +5,7 @@ const {
   createPaperBot,
   listPaperBots,
   stopPaperBot,
+  resumePaperBot,
   deletePaperBot,
   stepPaperBot,
   buildStrategyLeaderboard,
@@ -12,6 +13,7 @@ const {
   deletePaperBotDb,
   hydratePaperBotsFromDb
 } = require('../services/paperAutoBot');
+const { notifyPaperBotKillSwitch } = require('../services/notificationService');
 
 function createPaperBotRouter({ stocksDatabase = [], calculateTradeCharges, fetchYahooPrice } = {}) {
   const router = express.Router();
@@ -70,6 +72,9 @@ function createPaperBotRouter({ stocksDatabase = [], calculateTradeCharges, fetc
       calculateTradeCharges
     });
     await persistPaperBotDb(userKey, result.bot);
+    if (result.event === 'KILL_SWITCH' && req.user?.email) {
+      notifyPaperBotKillSwitch(result.bot, req.user.email).catch(() => {});
+    }
     res.json({ success: true, priceSource, ...result, disclaimer: DISCLAIMER });
   });
 
@@ -82,6 +87,23 @@ function createPaperBotRouter({ stocksDatabase = [], calculateTradeCharges, fetc
     }
     await persistPaperBotDb(userKey, bot);
     res.json({ success: true, data: bot });
+  });
+
+  router.post('/:id/resume', optionalAuthenticateToken, async (req, res) => {
+    try {
+      const userKey = getUserKey(req);
+      await hydratePaperBotsFromDb(userKey);
+      const bot = resumePaperBot(userKey, req.params.id, {
+        resetKillSwitch: Boolean(req.body?.resetKillSwitch)
+      });
+      if (!bot) {
+        return res.status(404).json({ success: false, message: 'Paper bot not found.' });
+      }
+      await persistPaperBotDb(userKey, bot);
+      res.json({ success: true, data: bot });
+    } catch (err) {
+      res.status(400).json({ success: false, message: err.message });
+    }
   });
 
   router.delete('/:id', optionalAuthenticateToken, async (req, res) => {

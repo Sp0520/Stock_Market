@@ -14,9 +14,42 @@ import {
   startPaperBot,
   stepPaperBot,
   stopPaperBot,
+  resumePaperBot,
   deletePaperBot,
   fetchStrategyLeaderboard
 } from '../../services/api.js';
+
+function BotPnlSparkline({ logs = [] }) {
+  const sells = [...logs]
+    .filter((l) => l.action === 'PAPER_SELL' && Number.isFinite(Number(l.pnl)))
+    .reverse();
+  if (sells.length === 0) return null;
+
+  let cumulative = 0;
+  const points = [0, ...sells.map((s) => {
+    cumulative += Number(s.pnl || 0);
+    return cumulative;
+  })];
+  const min = Math.min(...points, 0);
+  const max = Math.max(...points, 0);
+  const range = max - min || 1;
+  const width = 120;
+  const height = 28;
+  const coords = points.map((p, idx) => {
+    const x = (idx / Math.max(1, points.length - 1)) * width;
+    const y = height - 2 - ((p - min) / range) * (height - 4);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const finalVal = points[points.length - 1];
+  const stroke = finalVal >= 0 ? '#34d399' : '#fb7185';
+
+  return (
+    <svg width={width} height={height} className="shrink-0 overflow-visible" aria-label="Bot cumulative PnL curve">
+      <line x1="0" y1={(height - 2 - ((0 - min) / range) * (height - 4)).toFixed(1)} x2={width} y2={(height - 2 - ((0 - min) / range) * (height - 4)).toFixed(1)} stroke="rgba(148,163,184,0.25)" strokeDasharray="2 2" />
+      <polyline fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={coords} />
+    </svg>
+  );
+}
 
 const STRATEGIES = [
   { id: 'RSI_MEAN_REVERSION', label: 'RSI Mean Reversion' },
@@ -39,6 +72,7 @@ export function PaperBotPanel() {
   const [busyId, setBusyId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState(null);
+  const [lastPriceSource, setLastPriceSource] = useState({});
 
   // Leaderboard state
   const [lbSymbol, setLbSymbol] = useState('RELIANCE');
@@ -97,7 +131,10 @@ export function PaperBotPanel() {
     setError(null);
     setBusyId(id);
     try {
-      await stepPaperBot(id);
+      const res = await stepPaperBot(id);
+      if (res?.priceSource) {
+        setLastPriceSource((prev) => ({ ...prev, [id]: res.priceSource }));
+      }
       await loadBots();
     } catch (err) {
       setError(err.message || 'Simulation step failed.');
@@ -111,6 +148,19 @@ export function PaperBotPanel() {
     try {
       await stopPaperBot(id);
       await loadBots();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleResume = async (id, resetKillSwitch = false) => {
+    setError(null);
+    setBusyId(id);
+    try {
+      await resumePaperBot(id, { resetKillSwitch });
+      await loadBots();
+    } catch (err) {
+      setError(err.message || 'Unable to resume bot.');
     } finally {
       setBusyId(null);
     }
@@ -152,7 +202,7 @@ export function PaperBotPanel() {
           </div>
         )}
 
-        <form onSubmit={handleStart} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 items-end text-xs">
+        <form onSubmit={handleStart} className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2.5 items-end text-xs">
           <label className="space-y-1">
             <span className="text-[10px] text-slate-400 uppercase font-semibold">Symbol</span>
             <input
@@ -216,6 +266,17 @@ export function PaperBotPanel() {
               className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-white/10 text-white font-mono"
             />
           </label>
+          <label className="space-y-1">
+            <span className="text-[10px] text-slate-400 uppercase font-semibold">Kill ₹</span>
+            <input
+              type="number"
+              min="500"
+              step="500"
+              value={form.maxDailyLoss}
+              onChange={(e) => setForm((p) => ({ ...p, maxDailyLoss: e.target.value }))}
+              className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-white/10 text-white font-mono"
+            />
+          </label>
           <button
             type="submit"
             disabled={creating}
@@ -251,6 +312,12 @@ export function PaperBotPanel() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
+                    <BotPnlSparkline logs={bot.logs} />
+                    {lastPriceSource[bot.id] && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+                        {lastPriceSource[bot.id] === 'LIVE_QUOTE' ? 'LIVE' : 'SIM'}
+                      </span>
+                    )}
                     <span className={`text-xs font-mono font-bold ${bot.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       P&amp;L: ₹{Number(bot.realizedPnl || 0).toLocaleString('en-IN')}
                     </span>
@@ -274,6 +341,28 @@ export function PaperBotPanel() {
                         className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300"
                       >
                         <Square className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {bot.status === 'PAUSED' && (
+                      <button
+                        type="button"
+                        onClick={() => handleResume(bot.id, false)}
+                        disabled={busyId === bot.id}
+                        aria-label="Resume bot"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1"
+                      >
+                        <Play className="w-3 h-3" />
+                        Resume
+                      </button>
+                    )}
+                    {bot.status === 'KILLED_DAILY_LOSS' && (
+                      <button
+                        type="button"
+                        onClick={() => handleResume(bot.id, true)}
+                        disabled={busyId === bot.id}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-bold"
+                      >
+                        Reset &amp; Resume
                       </button>
                     )}
                     <button

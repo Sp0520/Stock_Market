@@ -248,6 +248,31 @@ function stopPaperBot(userKey = 'guest', botId) {
   return bot;
 }
 
+function resumePaperBot(userKey = 'guest', botId, { resetKillSwitch = false } = {}) {
+  const bot = getUserBotMap(userKey).get(botId);
+  if (!bot) return null;
+  if (bot.status === 'KILLED_DAILY_LOSS' && !resetKillSwitch) {
+    throw new Error('Bot was auto-paused by the daily max-loss kill switch. Confirm reset to resume.');
+  }
+  if (bot.status === 'KILLED_DAILY_LOSS' && resetKillSwitch) {
+    bot.dailyPnl = 0;
+  }
+  bot.status = 'ACTIVE';
+  bot.logs.unshift({
+    id: `log_${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    action: 'BOT_RESUMED',
+    price: bot.lastPrice,
+    pnl: 0,
+    charges: 0,
+    reason: resetKillSwitch
+      ? 'Resumed by user with daily loss counter reset.'
+      : 'Resumed manually by user.'
+  });
+  bot.logs = bot.logs.slice(0, 40);
+  return bot;
+}
+
 function deletePaperBot(userKey = 'guest', botId) {
   return getUserBotMap(userKey).delete(botId);
 }
@@ -458,6 +483,7 @@ module.exports = {
   createPaperBot,
   listPaperBots,
   stopPaperBot,
+  resumePaperBot,
   deletePaperBot,
   stepPaperBot,
   buildStrategyLeaderboard,

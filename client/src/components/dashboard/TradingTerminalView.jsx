@@ -1201,6 +1201,18 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                           <span>AI Risk Coach: {riskPreview.riskLevel}</span>
                           <span className="font-mono">{riskPreview.riskScore}/100 · {riskPreview.portfolioImpactPct}% wt</span>
                         </div>
+                        <div className="w-full h-1.5 rounded-full bg-slate-900/80 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              riskPreview.riskLevel === 'HIGH'
+                                ? 'bg-rose-400'
+                                : riskPreview.riskLevel === 'MEDIUM'
+                                  ? 'bg-amber-400'
+                                  : 'bg-emerald-400'
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(4, Number(riskPreview.riskScore) || 0))}%` }}
+                          />
+                        </div>
                         {riskPreview.checks?.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM') && (
                           <p className="opacity-90 leading-snug">
                             {riskPreview.checks.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM').title}

@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const {
   updateTrailingStop,
   createPaperBot,
+  stopPaperBot,
+  resumePaperBot,
   stepPaperBot,
   deletePaperBot,
   buildStrategyLeaderboard,
@@ -12,6 +14,10 @@ const {
   hydratePaperBotsFromDb
 } = require('../services/paperAutoBot');
 const { generateNewsDigestWithAi } = require('../services/aiTradeSuite');
+const {
+  notifyPaperBotKillSwitch,
+  setNotificationTransporterForTests
+} = require('../services/notificationService');
 
 const SAMPLE_STOCKS = [
   { symbol: 'RELIANCE', name: 'Reliance Industries', sector: 'Energy', price: 2500 },
@@ -118,5 +124,51 @@ test('generateNewsDigestWithAi falls back cleanly to rule-based mode without GEM
     assert.equal(out.overallSentiment, 'POSITIVE');
   } finally {
     if (prev !== undefined) process.env.GEMINI_API_KEY = prev;
+  }
+});
+
+test('resumePaperBot resumes PAUSED bots and guards KILLED_DAILY_LOSS until reset', () => {
+  const userKey = 'test_user_resume';
+  const bot = createPaperBot({
+    userKey,
+    config: { symbol: 'RELIANCE', strategy: 'SMA_CROSS', maxDailyLoss: 1000 },
+    stocksDatabase: SAMPLE_STOCKS
+  });
+  try {
+    stopPaperBot(userKey, bot.id);
+    assert.equal(bot.status, 'PAUSED');
+    resumePaperBot(userKey, bot.id);
+    assert.equal(bot.status, 'ACTIVE');
+
+    bot.status = 'KILLED_DAILY_LOSS';
+    bot.dailyPnl = -1200;
+    assert.throws(() => resumePaperBot(userKey, bot.id), /kill switch/i);
+
+    resumePaperBot(userKey, bot.id, { resetKillSwitch: true });
+    assert.equal(bot.status, 'ACTIVE');
+    assert.equal(bot.dailyPnl, 0);
+  } finally {
+    deletePaperBot(userKey, bot.id);
+  }
+});
+
+test('notifyPaperBotKillSwitch sends alert email when transporter is configured', async () => {
+  const sent = [];
+  setNotificationTransporterForTests({
+    sendMail: async (msg) => {
+      sent.push(msg);
+      return { messageId: 'msg_kill_1' };
+    }
+  });
+  try {
+    const res = await notifyPaperBotKillSwitch(
+      { symbol: 'RELIANCE', strategy: 'RSI_MEAN_REVERSION', maxDailyLoss: 2500, dailyPnl: -2750 },
+      'trader@example.com'
+    );
+    assert.equal(res.sent, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].subject, /Kill Switch/i);
+  } finally {
+    setNotificationTransporterForTests(null);
   }
 });

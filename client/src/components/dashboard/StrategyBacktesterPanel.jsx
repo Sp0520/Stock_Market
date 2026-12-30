@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Activity, Play, TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
+import { Activity, Play, TrendingUp, TrendingDown, BarChart3, Bot } from 'lucide-react';
 import { runStrategyBacktestApi } from '../../services/api/backtest.js';
+import { startPaperBot } from '../../services/api.js';
 
 const STRATEGIES = [
   { id: 'SMA_CROSS', label: 'SMA Crossover (9 / 20)' },
@@ -19,6 +20,30 @@ export function StrategyBacktesterPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [deployMsg, setDeployMsg] = useState('');
+  const [deploying, setDeploying] = useState(false);
+
+  const handleDeployBot = async () => {
+    setDeploying(true);
+    setDeployMsg('');
+    setError('');
+    try {
+      await startPaperBot({
+        symbol,
+        strategy,
+        capitalPerTrade: Math.min(500000, Math.max(5000, Math.round((Number(capital) || 100000) * 0.25))),
+        stopLossPct: 2,
+        targetPct: 5,
+        trailingStopPct: 1.5,
+        maxDailyLoss: 2500
+      });
+      setDeployMsg(`Deployed ${strategy} paper bot on ${symbol}. View it in AI Trade → Paper Bot.`);
+    } catch (err) {
+      setError(err.message || 'Unable to deploy paper bot');
+    } finally {
+      setDeploying(false);
+    }
+  };
 
   const handleRun = async (e) => {
     e.preventDefault();
@@ -128,6 +153,25 @@ export function StrategyBacktesterPanel() {
 
       {result && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-cyan-500/5 border border-cyan-500/20 rounded-xl px-3 py-2">
+            <span className="text-[11px] text-slate-300">
+              Ready to paper-test <strong className="text-white font-mono">{symbol}</strong> ({strategy}) with trailing stop-loss?
+            </span>
+            <button
+              type="button"
+              onClick={handleDeployBot}
+              disabled={deploying}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold transition disabled:opacity-60"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              {deploying ? 'Deploying...' : 'Deploy as Paper Bot'}
+            </button>
+          </div>
+          {deployMsg && (
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+              {deployMsg}
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5">
               <div className="text-[10px] text-slate-400">Final Equity</div>

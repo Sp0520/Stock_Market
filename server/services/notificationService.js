@@ -72,9 +72,18 @@ async function notifyTriggerOrderFired(order, userEmail = null) {
   return sendAlertNotificationEmail({ to, subject, text });
 }
 
+async function notifyPaperBotKillSwitch(bot, userEmail = null) {
+  const to = userEmail || bot?.userEmail || null;
+  if (!to) return { sent: false, skipped: true, reason: 'NO_RECIPIENT' };
+  const subject = `[FinNexa Kill Switch] Paper bot ${bot.symbol} auto-paused`;
+  const text = `Your sandbox paper bot (${bot.strategy} on ${bot.symbol}) hit its daily max-loss limit of ₹${bot.maxDailyLoss} (daily P&L: ₹${bot.dailyPnl}) and was automatically paused.`;
+  return sendAlertNotificationEmail({ to, subject, text });
+}
+
 module.exports = {
   sendAlertNotificationEmail,
   notifyPriceAlertFired,
   notifyTriggerOrderFired,
+  notifyPaperBotKillSwitch,
   setNotificationTransporterForTests
 };

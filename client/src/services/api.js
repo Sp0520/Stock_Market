@@ -1149,6 +1149,15 @@ export const stopPaperBot = async (botId) => {
   return handleResponse(res);
 };
 
+export const resumePaperBot = async (botId, { resetKillSwitch = false } = {}) => {
+  const res = await fetch(`${API_BASE_URL}/ai/paper-bot/${encodeURIComponent(botId)}/resume`, {
+    method: 'POST',
+    headers: getHeaders(),
+    body: JSON.stringify({ resetKillSwitch })
+  });
+  return handleResponse(res);
+};
+
 export const deletePaperBot = async (botId) => {
   const res = await fetch(`${API_BASE_URL}/ai/paper-bot/${encodeURIComponent(botId)}`, {
     method: 'DELETE',
