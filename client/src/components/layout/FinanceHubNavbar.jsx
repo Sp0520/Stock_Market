@@ -53,7 +53,7 @@ export const FinanceHubNavbar = ({
   onLogout,
 }) => {
   const { t } = useLanguage();
-  const { connected: streamConnected, dataMode } = useMarketData();
+  const { connected: streamConnected } = useMarketData();
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -348,22 +348,22 @@ export const FinanceHubNavbar = ({
 
         {/* Right Section: Connection Status, Wallet, Notification, User & Mobile Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Live SSE Market Stream Status */}
+          {/* Simulated / Delayed Market Data Status */}
           <span
-            title={streamConnected ? `Live stream active (${dataMode || 'LIVE'})` : 'Market stream offline — retrying'}
-            aria-label={streamConnected ? 'Market data connected' : 'Market data offline'}
+            title={streamConnected ? 'Simulated / delayed quotes active' : 'Delayed quotes — reconnecting'}
+            aria-label={streamConnected ? 'Simulated / delayed quotes active' : 'Delayed quotes'}
             className={`hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-full border text-[10px] font-mono ${
               streamConnected
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-700'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                streamConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                streamConnected ? 'bg-[#047857]' : 'bg-amber-500'
               }`}
             />
-            {streamConnected ? 'SIM' : 'DELAYED'}
+            {streamConnected ? 'Simulated' : 'Delayed'}
           </span>
 
           {/* Quick Search trigger on tiny phones */}
@@ -380,7 +380,7 @@ export const FinanceHubNavbar = ({
           <div
             onClick={() => handleNavClick('wallet')}
             className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0b0e14] border border-slate-800 hover:border-slate-700 cursor-pointer transition-colors"
-            title="Open Wallet & Live Broker"
+            title="Open Wallet & Broker"
           >
             <Wallet className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <div className="flex flex-col text-right">
@@ -401,7 +401,7 @@ export const FinanceHubNavbar = ({
             className="flex items-center gap-2 cursor-pointer"
             title="Profile & KYC"
           >
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-300 font-bold text-xs">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#047857] border border-[#065f46] flex items-center justify-center text-white text-white-keep font-bold text-xs shadow-sm">
               {currentUser ? currentUser.firstname?.[0] || 'U' : 'IN'}
             </div>
           </div>

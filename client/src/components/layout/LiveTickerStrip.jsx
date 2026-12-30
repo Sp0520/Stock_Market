@@ -15,13 +15,15 @@ export function LiveTickerStrip({ onSelectStock }) {
       symbol: idx.symbol,
       label: idx.name || idx.symbol,
       price: idx.price,
-      changePercent: idx.changePercent
+      changePercent: idx.changePercent,
+      isIndex: true
     })),
     ...stockItems.map((s) => ({
       symbol: s.symbol,
       label: String(s.symbol || '').replace(/\.NS$|\.BO$/i, ''),
       price: s.price,
-      changePercent: s.changePercent
+      changePercent: s.changePercent,
+      isIndex: false
     }))
   ].filter((item) => item.symbol && Number(item.price) > 0);
 
@@ -39,7 +41,7 @@ export function LiveTickerStrip({ onSelectStock }) {
               connected ? 'bg-[#047857]' : 'bg-amber-500'
             }`}
           />
-          {connected ? 'SIM' : 'DELAYED'}
+          {connected ? 'Simulated' : 'Delayed'}
         </div>
 
         <div className="overflow-hidden flex-1">
@@ -55,7 +57,11 @@ export function LiveTickerStrip({ onSelectStock }) {
                   className="inline-flex items-center gap-2 text-[11px] font-mono hover:opacity-80 transition-opacity cursor-pointer"
                 >
                   <span className="font-semibold text-slate-200">{item.label}</span>
-                  <span className="text-slate-100">{formatINR(item.price)}</span>
+                  <span className="text-slate-100">
+                    {item.isIndex
+                      ? Number(item.price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                      : formatINR(item.price)}
+                  </span>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                       isPos

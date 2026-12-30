@@ -239,7 +239,7 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
                     {idx.name || idx.symbol}
                   </span>
                   <span className="text-[9px] font-mono text-slate-400 px-1.5 py-0.5 rounded bg-[#0b0e14] border border-slate-800 shrink-0">
-                    {idx.exchange}
+                    {String(idx.symbol || '').toUpperCase() === 'USD/INR' || String(idx.symbol || '').toUpperCase() === 'USDINR' ? 'FX' : idx.exchange}
                   </span>
                 </div>
                 <span
@@ -253,7 +253,9 @@ export const HomeDashboardView = ({ onSelectStock, setActiveTab, currentUser }) 
               </div>
               <div className="mt-3 flex items-end justify-between gap-2">
                 <div>
-                  <span className="text-base font-bold font-mono text-white block">{formatINR(idx.price)}</span>
+                  <span className="text-base font-bold font-mono text-white block">
+                    {Number(idx.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
                   <span className={`text-[10px] font-mono ${isPos ? 'text-emerald-400' : 'text-rose-400'}`}>
                     {isPos ? '+' : ''}
                     {Number(idx.change ?? 0).toFixed(2)}

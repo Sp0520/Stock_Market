@@ -415,28 +415,20 @@ function AppShell() {
 
       <LiveTickerStrip onSelectStock={handleSelectStock} />
 
-      {/* Compact live stream, IST market status & Ctrl+K quick jump bar */}
+      {/* Compact status, theme & language bar */}
       <div className="max-w-7xl w-full mx-auto px-4 pt-2 flex items-center justify-between gap-3 text-[10px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowCommandPalette(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 hover:border-blue-500/40 text-slate-300 transition-colors"
-          >
-            <span>{t('quickJump')}</span>
-            <kbd className="px-1 py-0.2 rounded bg-slate-900 border border-slate-700 text-[9px] text-slate-400">Ctrl+K</kbd>
-          </button>
           <button
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle color theme"
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 text-slate-300 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#111622] hover:bg-slate-800 border border-slate-800 text-slate-300 transition-colors"
           >
-            {theme === 'dark' ? <Sun className="w-3 h-3 text-amber-300" /> : <Moon className="w-3 h-3 text-blue-400" />}
+            {theme === 'dark' ? <Sun className="w-3 h-3 text-amber-300" /> : <Moon className="w-3 h-3 text-[#047857]" />}
             <span className="hidden sm:inline">{theme === 'dark' ? t('light') : t('dark')}</span>
           </button>
-          <div className="inline-flex items-center rounded-md bg-[#111622] border border-slate-800 overflow-hidden" role="group" aria-label="Language switcher">
+          <div className="inline-flex items-center rounded-md bg-[#111622] border border-slate-800" role="group" aria-label="Language switcher">
             {[
               { code: 'en', label: 'EN' },
               { code: 'hi', label: 'हिं' },
@@ -446,8 +438,8 @@ function AppShell() {
                 key={item.code}
                 type="button"
                 onClick={() => setLang(item.code)}
-                className={`px-1.5 py-1 text-[9px] font-bold transition-colors ${
-                  lang === item.code ? 'bg-blue-600/30 text-blue-300' : 'text-slate-400 hover:text-white'
+                className={`px-2 py-1 text-[10px] font-bold transition-colors rounded-sm ${
+                  lang === item.code ? 'bg-[#047857] text-white text-white-keep' : 'text-slate-400 hover:text-slate-900'
                 }`}
               >
                 {item.label}

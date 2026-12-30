@@ -724,7 +724,9 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                     <div className={`text-xl font-black transition-colors duration-300 ${
                       priceFlash === 'up' ? 'text-emerald-400' : priceFlash === 'down' ? 'text-rose-400' : 'text-white'
                     }`}>
-                    {formatINR(liveLtp ?? stockDetails.price)}
+                    {stockDetails.isIndex
+                      ? Number(liveLtp ?? stockDetails.price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                      : formatINR(liveLtp ?? stockDetails.price)}
                   </div>
                     <div className={`text-[10px] font-bold flex items-center justify-end gap-0.5 ${stockDetails.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {stockDetails.change >= 0 ? '▲' : '▼'}
@@ -1160,61 +1162,88 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       </div>
                     )}
 
-                    {/* Charges Breakdown */}
+                    {/* Itemized Charges Breakdown (adds up exactly to Total Est. Cash) */}
                     {chargesInfo && (
-                      <div className="space-y-2 text-[9px] font-mono bg-slate-950/70 p-3 rounded-xl border border-white/5 text-slate-400">
+                      <div className="space-y-1.5 text-[10px] font-mono bg-slate-950/70 p-3 rounded-xl border border-white/5 text-slate-400">
                         <div className="flex justify-between">
-                          <span>Total Turnover</span>
+                          <span>Order Value (Turnover)</span>
                           <span className="text-white font-bold">{formatINR(chargesInfo.turnover)}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span>Flat Brokerage</span>
-                          <span>{formatINR(chargesInfo.brokerage)}</span>
+                          <span>Brokerage</span>
+                          <span>{formatINR(chargesInfo.brokerage || 0)}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span>GST (18% Brokerage)</span>
-                          <span>{formatINR(chargesInfo.gst)}</span>
+                          <span>STT</span>
+                          <span>{formatINR(chargesInfo.stt || 0)}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span>STT & Exchange Fees</span>
-                          <span>{formatINR(chargesInfo.stt + chargesInfo.stampDuty)}</span>
+                          <span>Exchange Txn Charge</span>
+                          <span>{formatINR(chargesInfo.exchangeTurnover || 0)}</span>
                         </div>
-                        <div className="flex justify-between border-t border-white/5 pt-2 text-xs font-bold">
+                        <div className="flex justify-between">
+                          <span>GST (18%)</span>
+                          <span>{formatINR(chargesInfo.gst || 0)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>SEBI Turnover Fee</span>
+                          <span>{formatINR(chargesInfo.sebiCharges || 0)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Stamp Duty</span>
+                          <span>{formatINR(chargesInfo.stampDuty || 0)}</span>
+                        </div>
+                        <div className="flex justify-between border-t border-white/5 pt-1.5 text-slate-300 font-semibold">
+                          <span>Total Charges</span>
+                          <span>
+                            {orderType === 'SELL' ? '-' : '+'}
+                            {formatINR(
+                              chargesInfo.totalCharges ??
+                              ((chargesInfo.brokerage || 0) +
+                                (chargesInfo.stt || 0) +
+                                (chargesInfo.exchangeTurnover || 0) +
+                                (chargesInfo.gst || 0) +
+                                (chargesInfo.sebiCharges || 0) +
+                                (chargesInfo.stampDuty || 0))
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-white/5 pt-1.5 text-xs font-bold">
                           <span className="text-slate-300">Total Est. Cash</span>
-                          <span className="text-cyan-400">{formatINR(chargesInfo.estimatedTotalAmount)}</span>
+                          <span className="text-[#047857]">{formatINR(chargesInfo.estimatedTotalAmount)}</span>
                         </div>
                       </div>
                     )}
 
-                    {/* Compact Live Pre-Trade Risk Coach Badge */}
+                    {/* High-Contrast Pre-Trade Risk Coach Badge */}
                     {riskPreview && (
                       <div
-                        className={`rounded-xl border px-3 py-2 text-[10px] space-y-1 ${
+                        className={`rounded-xl border px-3 py-2.5 text-[11px] space-y-1.5 ${
                           riskPreview.riskLevel === 'HIGH'
-                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                            ? 'bg-rose-50 border-rose-300 text-rose-900'
                             : riskPreview.riskLevel === 'MEDIUM'
-                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
-                              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                              ? 'bg-amber-50 border-amber-300 text-amber-900'
+                              : 'bg-emerald-50 border-emerald-300 text-emerald-900'
                         }`}
                       >
                         <div className="flex items-center justify-between font-bold">
                           <span>AI Risk Coach: {riskPreview.riskLevel}</span>
                           <span className="font-mono">{riskPreview.riskScore}/100 · {riskPreview.portfolioImpactPct}% wt</span>
                         </div>
-                        <div className="w-full h-1.5 rounded-full bg-slate-900/80 overflow-hidden">
+                        <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${
                               riskPreview.riskLevel === 'HIGH'
-                                ? 'bg-rose-400'
+                                ? 'bg-red-600'
                                 : riskPreview.riskLevel === 'MEDIUM'
-                                  ? 'bg-amber-400'
-                                  : 'bg-emerald-400'
+                                  ? 'bg-amber-600'
+                                  : 'bg-[#047857]'
                             }`}
                             style={{ width: `${Math.min(100, Math.max(4, Number(riskPreview.riskScore) || 0))}%` }}
                           />
                         </div>
                         {riskPreview.checks?.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM') && (
-                          <p className="opacity-90 leading-snug">
+                          <p className="leading-snug font-medium">
                             {riskPreview.checks.find((c) => c.severity === 'HIGH' || c.severity === 'MEDIUM').title}
                           </p>
                         )}
