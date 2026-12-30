@@ -43,6 +43,7 @@ export const WatchlistView = ({ onSelectStock }) => {
   const [activeGroupId, setActiveGroupId] = useState('wl_primary');
   const [newGroupName, setNewGroupName] = useState('');
   const [showNewGroupInput, setShowNewGroupInput] = useState(false);
+  const [sortBy, setSortBy] = useState('DEFAULT'); // DEFAULT | CHANGE_DESC | PRICE_DESC | ALPHA
 
   const loadGroups = async () => {
     try {
@@ -285,6 +286,28 @@ export const WatchlistView = ({ onSelectStock }) => {
             New List
           </button>
         )}
+
+        <div className="flex items-center gap-1 ml-auto text-[11px]" role="group" aria-label="Sort watchlist">
+          {[
+            { id: 'DEFAULT', label: 'Default' },
+            { id: 'CHANGE_DESC', label: '% Chg' },
+            { id: 'PRICE_DESC', label: 'Price' },
+            { id: 'ALPHA', label: 'A–Z' }
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSortBy(opt.id)}
+              className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
+                sortBy === opt.id
+                  ? 'bg-[#047857] text-white text-white-keep border-[#047857]'
+                  : 'bg-slate-900/40 text-slate-400 border-white/10 hover:text-slate-900'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {displayedWatchlist.length === 0 ? (
@@ -296,11 +319,20 @@ export const WatchlistView = ({ onSelectStock }) => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {displayedWatchlist.map((rawStock) => {
-            const live = getLiveQuote(rawStock.symbol);
-            const stock = live
-              ? { ...rawStock, price: live.price, change: live.change, changePercent: live.changePercent }
-              : rawStock;
+          {[...displayedWatchlist]
+            .map((rawStock) => {
+              const live = getLiveQuote(rawStock.symbol);
+              return live
+                ? { ...rawStock, price: live.price, change: live.change, changePercent: live.changePercent }
+                : rawStock;
+            })
+            .sort((a, b) => {
+              if (sortBy === 'CHANGE_DESC') return Number(b.changePercent || 0) - Number(a.changePercent || 0);
+              if (sortBy === 'PRICE_DESC') return Number(b.price || 0) - Number(a.price || 0);
+              if (sortBy === 'ALPHA') return String(a.symbol || '').localeCompare(String(b.symbol || ''));
+              return 0;
+            })
+            .map((stock) => {
             const isUp = stock.change >= 0;
             return (
               <Card3D 

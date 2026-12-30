@@ -67,7 +67,9 @@ export const TradingTerminalView = ({
 
   // Order Ticket States
   const [orderType, setOrderType] = useState('BUY'); // BUY or SELL
+  const [productType, setProductType] = useState('CNC'); // CNC (Delivery) or MIS (Intraday)
   const [orderCategory, setOrderCategory] = useState('MARKET'); // MARKET, LIMIT, SL
+  const [fundamentalTab, setFundamentalTab] = useState('OVERVIEW'); // OVERVIEW | FINANCIALS | SHAREHOLDING | ACTIONS
   const [quantity, setQuantity] = useState(1);
   const [limitPrice, setLimitPrice] = useState(0);
   const [walletBalance, setWalletBalance] = useState(
@@ -941,40 +943,125 @@ export const TradingTerminalView = ({
                 })()}
               </div>
 
-              {/* Company / Index Profile card */}
+              {/* Company / Index Profile card with Fundamentals Tabs */}
               <div className="glass-card p-5 space-y-4 bg-slate-950/20">
-                <h3 className="text-xs font-bold text-white uppercase tracking-widest">
-                  {stockDetails.isIndex ? 'Index Overview' : 'Company Profile'}
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-white uppercase tracking-widest">
+                    {stockDetails.isIndex ? 'Index Overview' : 'Company Profile & Fundamentals'}
+                  </h3>
+                  {!stockDetails.isIndex && (
+                    <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                      {[
+                        { id: 'OVERVIEW', label: 'Overview' },
+                        { id: 'FINANCIALS', label: 'Financials' },
+                        { id: 'SHAREHOLDING', label: 'Shareholding' },
+                        { id: 'ACTIONS', label: 'Corp. Actions' }
+                      ].map((ft) => (
+                        <button
+                          key={ft.id}
+                          type="button"
+                          onClick={() => setFundamentalTab(ft.id)}
+                          className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
+                            fundamentalTab === ft.id
+                              ? 'bg-[#047857] text-white text-white-keep border-[#047857]'
+                              : 'bg-slate-900/40 text-slate-400 border-white/10 hover:text-slate-900'
+                          }`}
+                        >
+                          {ft.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 {stockDetails.isIndex ? (
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-mono">
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Open</span>
-                      <span className="text-white font-extrabold">₹{(stockDetails.open ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-white font-extrabold">{(stockDetails.open ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Prev Close</span>
-                      <span className="text-white font-extrabold">₹{(stockDetails.prevClose ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-white font-extrabold">{(stockDetails.prevClose ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Day High</span>
-                      <span className="text-emerald-400 font-extrabold">₹{(stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-emerald-400 font-extrabold">{(stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Day Low</span>
-                      <span className="text-rose-400 font-extrabold">₹{(stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-rose-400 font-extrabold">{(stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week High</span>
-                      <span className="text-emerald-400 font-extrabold">₹{(stockDetails.fiftyTwoHigh ?? stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-emerald-400 font-extrabold">{(stockDetails.fiftyTwoHigh ?? stockDetails.high ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">52-Week Low</span>
-                      <span className="text-rose-400 font-extrabold">₹{(stockDetails.fiftyTwoLow ?? stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
+                      <span className="text-rose-400 font-extrabold">{(stockDetails.fiftyTwoLow ?? stockDetails.low ?? stockDetails.price ?? 0).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="bg-slate-950/60 p-3.5 rounded-2xl border border-white/5 col-span-2">
                       <span className="text-[10px] text-slate-500 block mb-0.5 font-bold">Benchmark Category</span>
                       <span className="text-slate-300 font-extrabold truncate block">{stockDetails.sector || 'Market Index'} • {stockDetails.industry || stockDetails.exchange}</span>
+                    </div>
+                  </div>
+                ) : fundamentalTab === 'FINANCIALS' ? (
+                  <div className="space-y-3 text-xs">
+                    <p className="text-[10px] text-slate-400">Sample quarterly figures (educational preview — ₹ Cr).</p>
+                    <div className="grid grid-cols-4 gap-3 items-end h-28 pt-2">
+                      {[
+                        { q: 'Q1 FY26', rev: 72, pat: 45 },
+                        { q: 'Q2 FY26', rev: 80, pat: 52 },
+                        { q: 'Q3 FY26', rev: 88, pat: 61 },
+                        { q: 'Q4 FY26', rev: 96, pat: 68 }
+                      ].map((row) => (
+                        <div key={row.q} className="flex flex-col items-center gap-1 h-full justify-end">
+                          <div className="flex items-end gap-1.5 h-20">
+                            <div className="w-4 rounded-t bg-[#047857]" style={{ height: `${row.rev}%` }} title={`Revenue index: ${row.rev}`} />
+                            <div className="w-4 rounded-t bg-emerald-400/80" style={{ height: `${row.pat}%` }} title={`Net Profit index: ${row.pat}`} />
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-400">{row.q}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-4 text-[10px] text-slate-400">
+                      <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#047857]" /> Revenue</span>
+                      <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-400/80" /> Net Profit</span>
+                    </div>
+                  </div>
+                ) : fundamentalTab === 'SHAREHOLDING' ? (
+                  <div className="space-y-2.5 text-xs">
+                    <p className="text-[10px] text-slate-400">Sample shareholding pattern (educational preview).</p>
+                    {[
+                      { label: 'Promoters', pct: 50.4, color: 'bg-[#047857]' },
+                      { label: 'Foreign Institutions (FII)', pct: 22.1, color: 'bg-emerald-500' },
+                      { label: 'Domestic Institutions (DII)', pct: 16.5, color: 'bg-amber-500' },
+                      { label: 'Retail & Others', pct: 11.0, color: 'bg-slate-400' }
+                    ].map((s) => (
+                      <div key={s.label} className="flex items-center gap-3">
+                        <span className="w-44 text-slate-300 truncate">{s.label}</span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-900/60 overflow-hidden">
+                          <div className={`h-full rounded-full ${s.color}`} style={{ width: `${s.pct}%` }} />
+                        </div>
+                        <span className="w-12 text-right font-mono font-semibold text-white">{s.pct.toFixed(1)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : fundamentalTab === 'ACTIONS' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-[#047857]">Dividend (Sample)</span>
+                      <div className="font-mono font-bold text-white">₹9.00 / share</div>
+                      <span className="text-[10px] text-slate-400">Final &middot; Annual payout</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-amber-400">Board Meeting (Sample)</span>
+                      <div className="font-mono font-bold text-white">Quarterly Results</div>
+                      <span className="text-[10px] text-slate-400">Next earnings review</span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-slate-950/60 border border-white/5 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400">Split / Bonus</span>
+                      <div className="font-mono font-bold text-white">No recent split</div>
+                      <span className="text-[10px] text-slate-400">Educational placeholder</span>
                     </div>
                   </div>
                 ) : (
@@ -1094,6 +1181,35 @@ export const TradingTerminalView = ({
                       >
                         Sell
                       </button>
+                    </div>
+
+                    {/* Product Type Toggle: Delivery (CNC) vs Intraday (MIS) */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-400 font-bold uppercase">Product Type</span>
+                        <span className="font-mono text-[#047857]">
+                          {productType === 'MIS' ? 'Est. 5× Margin (Sim)' : '100% Cash'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { id: 'CNC', label: 'Delivery (CNC)' },
+                          { id: 'MIS', label: 'Intraday (MIS)' }
+                        ].map((pt) => (
+                          <button
+                            key={pt.id}
+                            type="button"
+                            onClick={() => setProductType(pt.id)}
+                            className={`py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                              productType === pt.id
+                                ? 'bg-[#047857] text-white text-white-keep border-[#047857]'
+                                : 'bg-slate-900/40 text-slate-400 border-white/10 hover:text-slate-900'
+                            }`}
+                          >
+                            {pt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {/* Order Category */}

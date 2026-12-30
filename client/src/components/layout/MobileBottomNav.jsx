@@ -1,13 +1,13 @@
 import React from 'react';
-import { Home, TrendingUp, CandlestickChart, Layers, Wallet } from 'lucide-react';
+import { Home, CandlestickChart, Layers, Briefcase, Receipt } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 
 const MOBILE_NAV_ITEMS = [
   { id: 'dashboard', label: 'Home', icon: Home },
-  { id: 'markets', label: 'Markets', icon: TrendingUp },
   { id: 'stocks', label: 'Stocks', icon: CandlestickChart },
   { id: 'fno', label: 'F&O', icon: Layers },
-  { id: 'wallet', label: 'Wallet', icon: Wallet },
+  { id: 'portfolio', label: 'Portfolio', icon: Briefcase },
+  { id: 'orders', label: 'Orders', icon: Receipt },
 ];
 
 /**
