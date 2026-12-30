@@ -14,11 +14,12 @@ export const formatINR = (amount, options = {}) => {
 
   if (compact) {
     const absNum = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
     if (absNum >= 10000000) { // 1 Crore = 10,000,000
-      return `${symbol}${(num / 10000000).toFixed(2)} Cr`;
+      return `${sign}${symbol}${(absNum / 10000000).toFixed(2)} Cr`;
     }
     if (absNum >= 100000) { // 1 Lakh = 100,000
-      return `${symbol}${(num / 100000).toFixed(2)} Lakh`;
+      return `${sign}${symbol}${(absNum / 100000).toFixed(2)} Lakh`;
     }
   }
 
@@ -39,9 +40,7 @@ export const formatINR = (amount, options = {}) => {
   }
 
   const formattedInteger = otherNumbers.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + lastThree;
-  const result = `${isNegative ? '-' : ''}${formattedInteger}.${decimalPart}`;
-
-  return `${symbol}${result}`;
+  return `${isNegative ? '-' : ''}${symbol}${formattedInteger}.${decimalPart}`;
 };
 
 export const formatIndianNumber = (num) => {

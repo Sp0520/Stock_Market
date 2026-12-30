@@ -12,27 +12,31 @@ const ToastContext = createContext({
 
 const STYLES = {
   success: {
-    border: 'border-emerald-500/40',
-    bg: 'bg-[#0f1c18]/95',
-    text: 'text-emerald-300',
+    border: 'border-emerald-300',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-800',
+    body: 'text-emerald-950',
     Icon: CheckCircle2
   },
   error: {
-    border: 'border-rose-500/40',
-    bg: 'bg-[#1f1015]/95',
-    text: 'text-rose-300',
+    border: 'border-red-300',
+    bg: 'bg-red-50',
+    text: 'text-red-700',
+    body: 'text-red-950',
     Icon: XCircle
   },
   warning: {
-    border: 'border-amber-500/40',
-    bg: 'bg-[#1f190e]/95',
-    text: 'text-amber-300',
+    border: 'border-amber-300',
+    bg: 'bg-amber-50',
+    text: 'text-amber-700',
+    body: 'text-amber-950',
     Icon: AlertTriangle
   },
   info: {
-    border: 'border-blue-500/40',
-    bg: 'bg-[#0f1624]/95',
-    text: 'text-blue-300',
+    border: 'border-slate-300',
+    bg: 'bg-white',
+    text: 'text-[#047857]',
+    body: 'text-slate-900',
     Icon: Info
   }
 };
@@ -75,14 +79,14 @@ export function ToastProvider({ children }) {
           return (
             <div
               key={id}
-              className={`pointer-events-auto flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border ${style.border} ${style.bg} backdrop-blur-md shadow-xl text-xs text-slate-100`}
+              className={`pointer-events-auto flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border ${style.border} ${style.bg} shadow-lg text-xs ${style.body}`}
             >
               <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${style.text}`} />
-              <span className="flex-1 leading-relaxed">{message}</span>
+              <span className="flex-1 leading-relaxed font-medium">{message}</span>
               <button
                 type="button"
                 onClick={() => remove(id)}
-                className="text-slate-400 hover:text-white transition-colors shrink-0"
+                className="text-slate-500 hover:text-slate-900 transition-colors shrink-0"
                 aria-label="Dismiss notification"
               >
                 <X className="w-3.5 h-3.5" />

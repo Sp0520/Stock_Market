@@ -524,6 +524,7 @@ function AppShell() {
                 {viewMode === 'FINNEXA_TERMINAL' ? (
                   <TradingTerminalView
                     selectedSymbol={selectedStockTicker}
+                    availableBalance={currentAvailableBalance}
                     onOrderExecuted={handleOrderExecuted}
                   />
                 ) : (

@@ -473,6 +473,16 @@ html[data-theme="light"] .text-rose-400 {
   color: #dc2626 !important;
 }
 
+html[data-theme="light"] .text-purple-300,
+html[data-theme="light"] .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+html[data-theme="light"] .text-blue-300,
+html[data-theme="light"] .text-blue-400 {
+  color: #047857 !important;
+}
+
 html[data-theme="light"] .glass-input,
 html[data-theme="light"] input,
 html[data-theme="light"] select,

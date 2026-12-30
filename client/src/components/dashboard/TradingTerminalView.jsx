@@ -28,11 +28,15 @@ import { computeRSI, computeMACD } from '../../utils/indicators.js';
 import { CanvasChart } from './CanvasChart.jsx';
 import { OrderBookPanel } from './OrderBookPanel.jsx';
 
-export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrderExecuted }) => {
+export const TradingTerminalView = ({
+  selectedSymbol: propSelectedSymbol,
+  availableBalance: propAvailableBalance,
+  onOrderExecuted
+}) => {
   const { t } = useLanguage();
   const toast = useToast();
   const confirm = useConfirm();
-  const { getLiveQuote } = useMarketData();
+  const { getLiveQuote, stocksMap: liveStocksMap } = useMarketData();
   const [showSma20, setShowSma20] = useState(true);
   const [showEma9, setShowEma9] = useState(true);
   const [showRsi14, setShowRsi14] = useState(false);
@@ -64,7 +68,9 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [orderCategory, setOrderCategory] = useState('MARKET'); // MARKET, LIMIT, SL
   const [quantity, setQuantity] = useState(1);
   const [limitPrice, setLimitPrice] = useState(0);
-  const [walletBalance, setWalletBalance] = useState(100000.00);
+  const [walletBalance, setWalletBalance] = useState(
+    Number.isFinite(Number(propAvailableBalance)) ? Number(propAvailableBalance) : 125000.00
+  );
   const [ownedQty, setOwnedQty] = useState(0);
   const [tradeMarkers, setTradeMarkers] = useState([]);
   const [chargesInfo, setChargesInfo] = useState(null);
@@ -76,6 +82,12 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const [isWatchlisted, setIsWatchlisted] = useState(false);
   const [mobileTab, setMobileTab] = useState('CHART'); // CHART, DEPTH, TICKET
   const [brokerStatus, setBrokerStatus] = useState({ tradingMode: 'PAPER', connected: false, broker: null });
+
+  useEffect(() => {
+    if (propAvailableBalance !== undefined && propAvailableBalance !== null && Number.isFinite(Number(propAvailableBalance))) {
+      setWalletBalance(Number(propAvailableBalance));
+    }
+  }, [propAvailableBalance]);
 
   useEffect(() => {
     if (propSelectedSymbol) {
@@ -155,24 +167,30 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
   const loadInitialData = async () => {
     try {
       const [idx, st, bStatus] = await Promise.all([
-        fetchMarketIndices(),
-        fetchStocksList(),
+        fetchMarketIndices().catch(() => []),
+        fetchStocksList().catch(() => []),
         fetchBrokerStatus().catch(() => ({ tradingMode: 'PAPER', connected: false, broker: null }))
       ]);
-      setIndices(idx);
-      setStocks(st);
+      setIndices(Array.isArray(idx) ? idx : []);
+      if (Array.isArray(st) && st.length > 0) {
+        setStocks(st);
+      }
       setBrokerStatus(bStatus || { tradingMode: 'PAPER', connected: false, broker: null });
       
-      const token = localStorage.getItem('authToken');
-      if (token) {
-        const profileStr = localStorage.getItem('currentUser');
-        if (profileStr) {
-          const userObj = JSON.parse(profileStr);
-          setWalletBalance(userObj.availableBalance ?? 100000.00);
-        }
+      if (propAvailableBalance !== undefined && propAvailableBalance !== null && Number.isFinite(Number(propAvailableBalance))) {
+        setWalletBalance(Number(propAvailableBalance));
       } else {
-        const guestData = getOrInitGuestPortfolio();
-        setWalletBalance(guestData.profile.availableBalance ?? 125000.00);
+        const token = localStorage.getItem('authToken');
+        if (token) {
+          const profileStr = localStorage.getItem('currentUser');
+          if (profileStr) {
+            const userObj = JSON.parse(profileStr);
+            setWalletBalance(userObj.availableBalance ?? 125000.00);
+          }
+        } else {
+          const guestData = getOrInitGuestPortfolio();
+          setWalletBalance(guestData.profile.availableBalance ?? 125000.00);
+        }
       }
     } catch (err) {
       console.warn("Error loading startup terminal data:", err.message);
@@ -303,13 +321,13 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
           const profileStr = localStorage.getItem('currentUser');
           if (profileStr) {
             const userObj = JSON.parse(profileStr);
-            setWalletBalance(userObj.availableBalance || 100000.00);
+            setWalletBalance(userObj.availableBalance ?? 125000.00);
           }
         } else {
           const storedGuest = localStorage.getItem('guestPortfolio');
           if (storedGuest) {
             const guestData = JSON.parse(storedGuest);
-            setWalletBalance(guestData.profile.availableBalance || 100000.00);
+            setWalletBalance(guestData.profile.availableBalance ?? 125000.00);
           }
         }
       } catch (err) {
@@ -546,7 +564,8 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
     }
   };
 
-  const displayedStocks = searchResults !== null ? searchResults : stocks;
+  const fallbackStocks = Object.values(liveStocksMap || {});
+  const displayedStocks = searchResults !== null ? searchResults : (stocks.length > 0 ? stocks : fallbackStocks);
 
   // Generate dynamic Bid/Ask ladder based on current stock price
   const getBidAskLadder = () => {
@@ -580,7 +599,6 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3.5">
         {indices.slice(0, 6).map((ind, idx) => {
           const isUp = ind.change >= 0;
-          const isCurrency = ind.symbol === "USD/INR";
           const isActive = selectedSymbol.toUpperCase() === ind.symbol.toUpperCase();
           return (
             <div
@@ -598,7 +616,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
               </div>
               <div className="mt-1.5 flex justify-between items-baseline gap-1">
                 <span className="text-[13px] font-black text-white">
-                  {isCurrency ? `₹${Number(ind?.price ?? 0).toFixed(2)}` : `₹${Number(ind?.price ?? 0).toLocaleString('en-IN')}`}
+                  {Number(ind?.price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
                 <span className={`text-[9px] font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {isUp ? '+' : ''}{Number(ind?.changePercent ?? 0).toFixed(2)}%
@@ -813,7 +831,7 @@ export const TradingTerminalView = ({ selectedSymbol: propSelectedSymbol, onOrde
                       type="button"
                       onClick={() => setShowEma9((v) => !v)}
                       className={`px-2.5 py-1.5 rounded-lg font-bold transition-all ${
-                        showEma9 ? 'bg-purple-500/25 text-purple-300 border border-purple-500/40' : 'text-slate-400 hover:text-white'
+                        showEma9 ? 'bg-purple-100 text-purple-800 border border-purple-300' : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       EMA 9
