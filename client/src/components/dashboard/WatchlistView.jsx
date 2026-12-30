@@ -231,7 +231,7 @@ export const WatchlistView = ({ onSelectStock }) => {
             key={grp.id}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
               activeGroupId === grp.id
-                ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                ? 'bg-emerald-600/15 text-[#047857] border-[#047857]/40'
                 : 'bg-white/5 text-slate-400 hover:text-white border-white/10'
             }`}
           >
@@ -263,7 +263,7 @@ export const WatchlistView = ({ onSelectStock }) => {
             />
             <button
               type="submit"
-              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#047857] hover:bg-[#065f46] text-white text-white-keep"
             >
               Add
             </button>
@@ -359,7 +359,7 @@ export const WatchlistView = ({ onSelectStock }) => {
         </div>
       )}
 
-      {/* PRICE ALERTS MANAGER (Evaluated automatically on every live SSE tick) */}
+      {/* PRICE ALERTS MANAGER (Evaluated automatically on simulated/delayed price updates) */}
       <div className="glass-card rounded-2xl border border-white/10 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -406,7 +406,7 @@ export const WatchlistView = ({ onSelectStock }) => {
           <EmptyState
             icon={Bell}
             title="No price alerts configured"
-            description="Create an ABOVE or BELOW target price alert above and get instant toast notifications on live SSE ticks."
+            description="Create an ABOVE or BELOW target price alert above and get instant toast notifications on simulated or delayed quote updates."
           />
         ) : (
           <div className="divide-y divide-white/5">
